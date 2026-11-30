@@ -4,7 +4,6 @@
 
 const path = require('path');
 const webpack = require('webpack');
-const { CleanWebpackPlugin } = require('clean-webpack-plugin');
 
 /**@type {import('webpack').Configuration}*/
 module.exports = {
@@ -17,10 +16,12 @@ module.exports = {
     filename: 'extension.js',
     libraryTarget: 'commonjs2',
     devtoolModuleFilenameTemplate: '../[resource-path]',
+    clean: true,
   },
   devtool: process.env.NODE_ENV === 'production' ? undefined : 'eval-source-map',
   externals: {
     vscode: 'commonjs vscode',
+    // optional native addons of `ws`, required inside try/catch; not shipped, ws falls back to JS
     bufferutil: 'commonjs bufferutil',
     'utf-8-validate': 'commonjs utf-8-validate',
     'clean-css': 'commonjs clean-css',
@@ -38,19 +39,10 @@ module.exports = {
         exclude: /(node_modules)/,
         use: 'ts-loader',
       },
-      {
-        test: /\.js$/,
-        exclude: /(node_modules)/,
-        use: 'babel-loader',
-      },
-      {
-        test: /\.node$/,
-        use: 'node-loader',
-      },
     ],
   },
   // infrastructureLogging: {
   //   level: 'log', // enables logging required for problem matchers
   // },
-  plugins: [new webpack.ProgressPlugin(), new CleanWebpackPlugin()],
+  plugins: [new webpack.ProgressPlugin()],
 };

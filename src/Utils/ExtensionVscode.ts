@@ -1,7 +1,7 @@
 import { workspace, Uri, extensions, ExtensionContext } from 'vscode';
 import path from 'path';
 import fs from 'fs';
-import dotenv from 'dotenv';
+import { parseEnv } from 'util';
 
 import Config from './ConfigVscode';
 import { minimatch } from 'minimatch';
@@ -45,12 +45,24 @@ const Extension = {
     return path.join(Extension.getExtensionFsPath(), 'static', 'scripts', 'sandbox.json');
   },
 
-  loadEnv() {
+  /**
+   * Reads the workspace .env file. Like dotenv's config(), values are also copied into
+   * process.env without overriding existing variables (e.g. HTTPS_PROXY used by axios)
+   */
+  loadEnv(): Record<string, string> {
     const baseDir = Extension.getWorkspaceRootPath();
-    const oDotEnv = dotenv.config({
-      path: path.join(baseDir, '.env'),
-    });
-    return oDotEnv.parsed || {};
+    let parsed: Record<string, string>;
+    try {
+      parsed = parseEnv(fs.readFileSync(path.join(baseDir, '.env'), 'utf8')) as Record<string, string>;
+    } catch (oError) {
+      return {};
+    }
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!Object.prototype.hasOwnProperty.call(process.env, key)) {
+        process.env[key] = value;
+      }
+    }
+    return parsed;
   },
 
   getHttpsCert() {

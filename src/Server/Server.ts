@@ -4,7 +4,6 @@ import express from 'express';
 
 import http from 'http';
 import https from 'https';
-import portfinder from 'portfinder';
 
 import Projects from './Projects';
 import LiveServer from './LiveServer';
@@ -17,7 +16,7 @@ import ResourcesProxy from './Proxy/Resources';
 import IndexUI5Tools from './Index/UI5Tools';
 import IndexLaunchpad from './Index/Launchpad';
 import ejs from 'ejs';
-import { createHttpTerminator } from 'http-terminator';
+import { findFreePort, terminateServer } from '../Utils/Net';
 import { ServerParameter, ServerOptions, ServerMode, ServerStatus, Protocols, Level } from '../Types/Types';
 import { timeoutMiddleware } from './Middlewares/Timeout';
 import Finder from '../Project/Finder';
@@ -87,12 +86,8 @@ const Server = {
           sServerMode: sServerMode,
           watch: !!Config.server('watch'),
           protocol: Protocols[protocol],
-          port: await portfinder.getPortPromise({
-            port: Number(Config.server('port')),
-          }),
-          portLiveReload: await portfinder.getPortPromise({
-            port: 35729,
-          }),
+          port: await findFreePort(Number(Config.server('port'))),
+          portLiveReload: await findFreePort(35729),
           timeout: Number(Config.server('timeout')),
           baseDir: Utils.getWorkspaceRootPath(),
           ui5ToolsPath: Utils.getExtensionFsPath(),
@@ -169,10 +164,7 @@ const Server = {
     if (server && server.listening) {
       Log.server('Stopping...');
 
-      const httpTerminator = createHttpTerminator({
-        server,
-      });
-      httpTerminator.terminate();
+      terminateServer(server);
       oConfigParams = undefined;
       Log.server('Stopped!');
     }
