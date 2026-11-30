@@ -601,6 +601,8 @@
   "dependencies": {
     "@babel/core": "7.29.16",
     "@babel/preset-typescript": "7.29.16",
+    "@ui5/builder": "4.3.8",
+    "@ui5/fs": "4.0.7",
     "adm-zip": "0.6.1",
     "babel-preset-transform-ui5": "7.11.1",
     "chokidar": "6.0.0",
@@ -616,7 +618,6 @@
     "marked": "18.3.0",
     "minimatch": "11.0.9",
     "node-html-parser": "9.0.7",
-    "openui5-preload": "4.0.0",
     "pretty-data": "0.40.0",
     "terser": "5.51.4",
     "ui5-nwabap-deployer-core": "1.0.23",
