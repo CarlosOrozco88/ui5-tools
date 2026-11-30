@@ -25,6 +25,7 @@ import Config from './Utils/ConfigVscode';
 import Log from './Utils/LogVscode';
 import Extension from './Utils/ExtensionVscode';
 import Finder from './Project/Finder';
+import TsInterfaceGenerator from './Server/TsInterfaceGenerator';
 
 export async function activate(context: ExtensionContext): Promise<void> {
   Extension.setWorkspaceContext(context);
@@ -108,5 +109,6 @@ export async function activate(context: ExtensionContext): Promise<void> {
 }
 
 export function deactivate(): void {
-  // deactivate
+  // stop child processes started by the extension
+  TsInterfaceGenerator.stop();
 }

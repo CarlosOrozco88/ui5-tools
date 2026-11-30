@@ -333,6 +333,11 @@
           "default": "css,js,json,xml,html,properties,jpg,png,gif",
           "description": "Extensions to listen for live reload"
         },
+        "ui5-tools.server.generateTsInterfaces": {
+          "type": "boolean",
+          "default": true,
+          "description": "While the server runs in development mode, run @ui5/ts-interface-generator in watch mode to generate the TypeScript interfaces (*.gen.d.ts) of your controls. Requires a tsconfig.json in the workspace root and @ui5/ts-interface-generator installed in the workspace"
+        },
         "ui5-tools.server.odataProxy": {
           "type": "string",
           "enum": [

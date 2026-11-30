@@ -20,6 +20,7 @@ import { findFreePort, terminateServer } from '../Utils/Net';
 import { ServerParameter, ServerOptions, ServerMode, ServerStatus, Protocols, Level } from '../Types/Types';
 import { timeoutMiddleware } from './Middlewares/Timeout';
 import Finder from '../Project/Finder';
+import TsInterfaceGenerator from './TsInterfaceGenerator';
 
 let serverApp: express.Express;
 let server: https.Server | http.Server;
@@ -132,6 +133,9 @@ const Server = {
           StatusBar.stopText(newConfigParams.port);
 
           Log.server('Started!');
+          if (!newConfigParams.bServeProduction) {
+            TsInterfaceGenerator.start();
+          }
           const openBrowser = Config.server('openBrowser');
 
           if (openBrowser && !newConfigParams.restarting) {
@@ -164,6 +168,7 @@ const Server = {
     if (server && server.listening) {
       Log.server('Stopping...');
 
+      TsInterfaceGenerator.stop();
       terminateServer(server);
       oConfigParams = undefined;
       Log.server('Stopped!');
