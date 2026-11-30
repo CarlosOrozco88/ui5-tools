@@ -336,7 +336,7 @@
         "ui5-tools.server.generateTsInterfaces": {
           "type": "boolean",
           "default": true,
-          "description": "While the server runs in development mode, run @ui5/ts-interface-generator in watch mode to generate the TypeScript interfaces (*.gen.d.ts) of your controls. Requires a tsconfig.json in the workspace root and @ui5/ts-interface-generator installed in the workspace"
+          "description": "While the server runs in development mode, run @ui5/ts-interface-generator in watch mode to generate the TypeScript interfaces (*.gen.d.ts) of your controls. Requires a tsconfig.json in the workspace root and TypeScript (up to 6.x) installed in the workspace. Uses the @ui5/ts-interface-generator installed in the workspace or, if there is none, the one bundled with UI5 Tools"
         },
         "ui5-tools.server.odataProxy": {
           "type": "string",
@@ -614,6 +614,7 @@
     "@babel/preset-typescript": "7.29.16",
     "@ui5/builder": "4.3.8",
     "@ui5/fs": "4.0.7",
+    "@ui5/ts-interface-generator": "0.12.0",
     "adm-zip": "0.6.1",
     "babel-preset-transform-ui5": "7.11.1",
     "chokidar": "6.0.0",

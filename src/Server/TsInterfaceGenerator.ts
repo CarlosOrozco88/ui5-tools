@@ -13,15 +13,49 @@ const ansiEscapes = /\x1b\[[0-9;]*[A-Za-z]|\x1bc/g;
 
 let generator: ChildProcess | undefined;
 
+type GeneratorLaunch = { cli: string; env?: NodeJS.ProcessEnv; description: string };
+
 /**
- * Path of the generator CLI installed in the workspace (it is not bundled: it brings its own TypeScript)
+ * Generator to run:
+ * 1. the one installed in the workspace (keeps the version pinned by the project, with its own TypeScript)
+ * 2. otherwise the one bundled with the extension (out/ts-interface-generator.js), which uses the
+ *    TypeScript installed in the workspace: TypeScript is not bundled, a TypeScript project has it anyway
  */
-function resolveGenerator(workspaceRoot: string): string | undefined {
+function resolveGenerator(workspaceRoot: string): GeneratorLaunch | undefined {
+  const workspaceRequire = createRequire(path.join(workspaceRoot, 'package.json'));
   try {
-    return createRequire(path.join(workspaceRoot, 'package.json')).resolve(GENERATOR);
+    return { cli: workspaceRequire.resolve(GENERATOR), description: 'installed in the workspace' };
   } catch (oError) {
+    // not installed in the workspace: use the bundled one
+  }
+
+  let typescriptDir: string;
+  let typescriptVersion: string;
+  try {
+    // <workspace>/node_modules/typescript/lib/typescript.js
+    typescriptDir = path.dirname(path.dirname(workspaceRequire.resolve('typescript')));
+    typescriptVersion = JSON.parse(fs.readFileSync(path.join(typescriptDir, 'package.json'), 'utf8')).version;
+  } catch (oError) {
+    Log.server(
+      `tsconfig.json found but TypeScript is not installed in the workspace: install it (npm install --save-dev typescript) to generate the TypeScript interfaces of your controls`,
+      Level.INFO
+    );
     return undefined;
   }
+  if (parseInt(typescriptVersion, 10) >= 7) {
+    Log.server(
+      `${GENERATOR} needs the JavaScript API of TypeScript, which TypeScript ${typescriptVersion} (native compiler) does not provide. ` +
+        `Install ${GENERATOR} in the workspace with a compatible TypeScript version to generate the TypeScript interfaces of your controls`,
+      Level.INFO
+    );
+    return undefined;
+  }
+  return {
+    cli: path.join(Utils.getExtensionFsPath(), 'out', 'ts-interface-generator.js'),
+    // the bundled generator requires `typescript`: resolve it from the workspace
+    env: { ...process.env, NODE_PATH: path.dirname(typescriptDir) },
+    description: `bundled with ui5-tools, TypeScript ${typescriptVersion} of the workspace`,
+  };
 }
 
 /**
@@ -39,19 +73,15 @@ const TsInterfaceGenerator = {
     if (!workspaceRoot || !fs.existsSync(tsconfig)) {
       return;
     }
-    const cli = resolveGenerator(workspaceRoot);
-    if (!cli) {
-      Log.server(
-        `tsconfig.json found but ${GENERATOR} is not installed in the workspace. ` +
-          `Install it (npm install --save-dev ${GENERATOR}) to generate the TypeScript interfaces of your controls while the server is running`,
-        Level.INFO
-      );
+    const launch = resolveGenerator(workspaceRoot);
+    if (!launch) {
       return;
     }
 
-    Log.server(`Starting ${GENERATOR} in watch mode (${tsconfig})`);
-    const child = fork(cli, ['--config', tsconfig, '--watch', '--loglevel', 'info'], {
+    Log.server(`Starting ${GENERATOR} (${launch.description}) in watch mode for ${tsconfig}`);
+    const child = fork(launch.cli, ['--config', tsconfig, '--watch', '--loglevel', 'info'], {
       cwd: workspaceRoot,
+      env: launch.env,
       silent: true,
       execArgv: [],
     });

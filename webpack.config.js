@@ -6,7 +6,7 @@ const path = require('path');
 const webpack = require('webpack');
 
 /**@type {import('webpack').Configuration}*/
-module.exports = {
+const extensionConfig = {
   target: 'node',
   // mode: 'none',
 
@@ -16,7 +16,8 @@ module.exports = {
     filename: 'extension.js',
     libraryTarget: 'commonjs2',
     devtoolModuleFilenameTemplate: '../[resource-path]',
-    clean: true,
+    // keep the ts-interface-generator bundle, emitted by the second configuration
+    clean: { keep: /^ts-interface-generator\.js/ },
   },
   devtool: process.env.NODE_ENV === 'production' ? undefined : 'eval-source-map',
   externals: {
@@ -54,3 +55,25 @@ module.exports = {
     new webpack.optimize.LimitChunkCountPlugin({ maxChunks: 1 }),
   ],
 };
+
+/**
+ * @ui5/ts-interface-generator CLI, run by the extension as a child process (src/Server/TsInterfaceGenerator.ts).
+ * TypeScript is not bundled: the child process uses the TypeScript installed in the user's workspace (NODE_PATH).
+ * @type {import('webpack').Configuration}
+ */
+const tsInterfaceGeneratorConfig = {
+  target: 'node',
+  entry: require.resolve('@ui5/ts-interface-generator'),
+  output: {
+    path: path.resolve(__dirname, 'out'),
+    filename: 'ts-interface-generator.js',
+    libraryTarget: 'commonjs2',
+  },
+  devtool: false,
+  externals: {
+    typescript: 'commonjs typescript',
+  },
+  plugins: [new webpack.optimize.LimitChunkCountPlugin({ maxChunks: 1 })],
+};
+
+module.exports = [extensionConfig, tsInterfaceGeneratorConfig];
