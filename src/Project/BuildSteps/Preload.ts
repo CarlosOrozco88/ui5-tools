@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import { Uri, workspace } from 'vscode';
 import { minimatch } from 'minimatch';
-import { minify } from 'terser';
 import { pd as prettyData } from 'pretty-data';
 // @ts-ignore
 import { createResource } from '@ui5/fs/resourceFactory';
@@ -12,9 +11,8 @@ import Ui5Project from '../Ui5Project';
 import Config from '../../Utils/ConfigVscode';
 import Log from '../../Utils/LogVscode';
 import { parseUi5Version } from '../../Utils/Ui5';
+import { isDebugFilePath, minifyContents } from './Minify';
 
-/** Comments kept when minifying JS for the preload (same as openui5-preload) */
-const copyrightCommentsPattern = /copyright|\(c\)|released under|license|\u00a9/i;
 /** XML views with an HTML <pre> tag must keep their whitespace */
 const xmlHtmlPrePattern = /<(?:\w+:)?pre>/;
 
@@ -54,15 +52,6 @@ export function selectPreloadFiles(files: string[], patterns: string[]): string[
     (file) =>
       includes.some((pattern) => minimatch(file, pattern)) && !excludes.some((pattern) => minimatch(file, pattern))
   );
-}
-
-async function minifyJs(content: string, fileName: string): Promise<string> {
-  try {
-    const result = await minify(content, { format: { comments: copyrightCommentsPattern } });
-    return result.code ?? content;
-  } catch (oError: any) {
-    throw new Error(`Error minifying ${fileName}: ${oError.message ?? oError}`);
-  }
 }
 
 function minifyNonJs(content: string, fileName: string): string {
@@ -156,21 +145,32 @@ export default {
 
     const preloadModuleName = `${namespaceBars}/${isLibrary ? 'library-preload' : 'Component-preload'}`;
     const preloadFileName = path.basename(preloadModuleName) + (format === 'legacy-json' ? '.json' : '.js');
-    const files = selectPreloadFiles(listFiles(destPath), preloadSrc).filter((file) => file !== preloadFileName);
+    // debug variants never belong to the preload (as in the UI5 CLI), whatever preloadSrc says
+    const files = selectPreloadFiles(listFiles(destPath), preloadSrc).filter(
+      (file) => file !== preloadFileName && !isDebugFilePath(file)
+    );
     if (!files.length) {
       throw new Error(`No files found for preload pattern(s): '${preloadSrc.join("', '")}'`);
     }
 
+    const contents: Record<string, string> = {};
+    for (const file of files) {
+      contents[file] = fs.readFileSync(path.join(destPath, file), 'utf8');
+    }
+    if (bCompress) {
+      const jsFiles = files.filter((file) => file.endsWith('.js'));
+      const minified = await minifyContents(Object.fromEntries(jsFiles.map((file) => [file, contents[file]])));
+      Object.assign(contents, minified);
+      if (format !== 'bundler') {
+        // the bundler minifies JSON/XML itself with `optimize`
+        for (const file of files.filter((f) => !f.endsWith('.js'))) {
+          contents[file] = minifyNonJs(contents[file], file);
+        }
+      }
+    }
     const modules: Record<string, string> = {};
     for (const file of files) {
-      let content = fs.readFileSync(path.join(destPath, file), 'utf8');
-      if (bCompress && file.endsWith('.js')) {
-        content = await minifyJs(content, file);
-      } else if (bCompress && format !== 'bundler') {
-        // the bundler minifies JSON/XML itself with `optimize`
-        content = minifyNonJs(content, file);
-      }
-      modules[`${namespaceBars}/${file}`] = content;
+      modules[`${namespaceBars}/${file}`] = contents[file];
     }
 
     let output: string;

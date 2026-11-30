@@ -2,11 +2,12 @@ import { RelativePattern, workspace } from 'vscode';
 import Config from '../../Utils/ConfigVscode';
 import Log from '../../Utils/LogVscode';
 
-import { minify, MinifyOutput } from 'terser';
 import { pd as prettyData } from 'pretty-data';
-import { isDebugFilePath } from './Debug';
 const xmlHtmlPrePattern = /<(?:\w+:)?pre>/;
 
+/**
+ * Compresses non-javascript files (javascript is minified in the Minify step)
+ */
 export default {
   /**
    * Compress files from folderPath
@@ -16,32 +17,11 @@ export default {
       try {
         Log.builder(`Compress files from ${fsPath}`);
 
-        await this.js(fsPath);
         await this.json(fsPath);
         await this.xml(fsPath);
         await this.css(fsPath);
       } catch (error: any) {
         throw new Error(error);
-      }
-    }
-  },
-
-  async js(fsPath: string): Promise<void> {
-    if (Config.builder('uglifySources')) {
-      // Compress js files
-      const patternJs = new RelativePattern(fsPath, `**/*.js`);
-      const uglifySourcesExclude = Config.builder(`uglifySourcesExclude`) as string;
-      const jsFiles = await workspace.findFiles(patternJs, uglifySourcesExclude);
-
-      for (const uri of jsFiles) {
-        if (!isDebugFilePath(uri.fsPath)) {
-          const jsFileRaw = await workspace.fs.readFile(uri);
-
-          const jsFileMinified: MinifyOutput = await minify(jsFileRaw.toString());
-          if (jsFileMinified.code) {
-            await workspace.fs.writeFile(uri, Buffer.from(jsFileMinified.code));
-          }
-        }
       }
     }
   },

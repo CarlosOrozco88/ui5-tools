@@ -12,7 +12,7 @@ import Less from './BuildSteps/Less';
 import Typescript from './BuildSteps/Typescript';
 import Replacer from './BuildSteps/Replacer';
 import Preload from './BuildSteps/Preload';
-import Debug from './BuildSteps/Debug';
+import Minify from './BuildSteps/Minify';
 import Compress from './BuildSteps/Compress';
 import LiveServer from '../Server/LiveServer';
 import Server from '../Server/Server';
@@ -343,15 +343,15 @@ export default class Ui5Project {
       await Typescript.build(sDestFolder, { sourceMaps: false });
       increment = 0;
 
-      // create dbg files
+      // create dbg files and minify js files (UI5 CLI minifier)
       increment += 10 * multiplier;
-      if (createDebugFiles) {
-        progress?.report({ increment: increment, message: `${folderName} Creating dbg files` });
-        await Debug.build(sDestFolder, sDestFolder);
+      if (createDebugFiles || compressFiles) {
+        progress?.report({ increment: increment, message: `${folderName} Creating dbg files and minifying js` });
+        await Minify.build(sDestFolder, { debug: createDebugFiles, minify: compressFiles });
         increment = 0;
       }
 
-      // compress files
+      // compress json, xml and css files
       increment += 10 * multiplier;
       if (compressFiles) {
         progress?.report({ increment: increment, message: `${folderName} Compress files` });

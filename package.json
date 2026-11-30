@@ -592,6 +592,7 @@
     "eslint-config-prettier": "10.1.9",
     "eslint-plugin-prettier": "5.5.7",
     "prettier": "3.10.1",
+    "terser": "5.51.4",
     "ts-loader": "9.6.2",
     "ts-node": "10.9.2",
     "typescript": "6.0.3",
@@ -619,7 +620,6 @@
     "minimatch": "11.0.9",
     "node-html-parser": "9.0.7",
     "pretty-data": "0.40.0",
-    "terser": "5.51.4",
     "ui5-nwabap-deployer-core": "1.0.23",
     "undici": "7.30.2",
     "ws": "8.23.1"

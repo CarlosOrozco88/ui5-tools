@@ -33,6 +33,10 @@ module.exports = {
     extensions: ['.ts', '.js', '.json'],
   },
   module: {
+    parser: {
+      // @ui5/builder references its worker scripts with new URL(); workers are not used, do not emit them
+      javascript: { url: false },
+    },
     rules: [
       {
         test: /\.ts$/,
@@ -44,5 +48,9 @@ module.exports = {
   // infrastructureLogging: {
   //   level: 'log', // enables logging required for problem matchers
   // },
-  plugins: [new webpack.ProgressPlugin()],
+  plugins: [
+    new webpack.ProgressPlugin(),
+    // keep a single out/extension.js (dynamic imports of @ui5/builder are inlined)
+    new webpack.optimize.LimitChunkCountPlugin({ maxChunks: 1 }),
+  ],
 };
