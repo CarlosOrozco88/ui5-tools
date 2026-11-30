@@ -9,12 +9,11 @@ import Utils from '../Utils/ExtensionVscode';
 import ConfigVscode from '../Utils/ConfigVscode';
 import Extension from '../Utils/ExtensionVscode';
 
-let watchApps: FSWatcher | undefined;
 const awaiter: Record<string, ReturnType<typeof setTimeout>> = {};
 
 export default {
   awaiter,
-  watchApps,
+  watchApps: undefined as FSWatcher | undefined,
 
   async close() {
     if (this.watchApps) {

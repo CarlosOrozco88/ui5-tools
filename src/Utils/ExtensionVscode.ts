@@ -11,7 +11,7 @@ let extensionContext: ExtensionContext;
 
 const Extension = {
   getWorkspaceRootPath(): string {
-    let baseDirWorkspace = '';
+    let baseDirWorkspace: string;
     const workspaceFileUri = workspace.workspaceFile;
     if (workspaceFileUri) {
       baseDirWorkspace = path.dirname(workspaceFileUri.fsPath);

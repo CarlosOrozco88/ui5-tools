@@ -1,5 +1,5 @@
 .editorconfig
-.eslintrc.json
+eslint.config.js
 .git
 .gitignore
 .prettierrc.json

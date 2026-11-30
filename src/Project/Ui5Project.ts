@@ -383,7 +383,7 @@ export default class Ui5Project {
   }
 
   async getUi5ToolsFile(): Promise<Ui5ToolsConfiguration> {
-    let ui5ProjectConfig = undefined;
+    let ui5ProjectConfig;
 
     try {
       const uri = Uri.file(this.fsPathConfig);

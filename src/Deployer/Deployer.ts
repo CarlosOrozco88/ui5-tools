@@ -394,7 +394,7 @@ export default {
         const uri = oDeployOptions.conn.server;
         const client = oDeployOptions.conn.client;
 
-        const orders: any[] = await new Promise((resolve, reject) => {
+        const orders: any[] = await new Promise((resolve) => {
           window.withProgress(
             {
               location: ProgressLocation.Notification,
@@ -530,7 +530,7 @@ export default {
     progress?: Progress<any>;
     multiplier: number;
   }) {
-    let message = '';
+    let message: string;
 
     const ui5ProjectConfig = await ui5Project.getUi5ToolsFile();
     const sType = ui5ProjectConfig?.deployer?.type || '';
