@@ -336,6 +336,7 @@ export default class Ui5Project {
       if (cleanFiles) {
         progress?.report({ increment: increment, message: `${folderName} Cleaning files` });
         await Clean.removeLess(this.fsPathDist);
+        await Clean.removeTypeDeclarations(this.fsPathDist);
         increment = 0;
       }
 
