@@ -27,7 +27,8 @@ const Other = {
           xfwd: true,
           logger: Log.newLogProviderProxy(),
           pathFilter: `${mpaths[i]}/**`,
-          auth: getODATAAuth() ?? undefined,
+          // credentials per target: UI5TOOLS_ODATA_USER / _2 / _N (see README)
+          auth: getODATAAuth(i) || undefined,
           secure: !!Config.server('odataSecure'),
         });
         serverApp.use(proxy);
