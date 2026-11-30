@@ -21,31 +21,32 @@ export function liveTranspileTypescript(ui5Project: Ui5Project) {
       next();
       return;
     }
+    const fsServedPath = ui5Project.getServedPath();
+    const fsPathJs = path.join(fsServedPath, req.path);
+    const fsPathTs = fsPathJs.replace(/\.js$/, '.ts');
+    const uriTs = Uri.file(fsPathTs);
+
+    let stat;
     try {
-      const fsServedPath = ui5Project.getServedPath();
-      const fsPathJs = path.join(fsServedPath, req.path);
-      const fsPathTs = fsPathJs.replace(/\.js$/, '.ts');
+      stat = await workspace.fs.stat(uriTs);
+    } catch (error) {
+      // no .ts source for this .js: plain javascript, served by the static middleware
+      next();
+      return;
+    }
 
-      let cachedResource = TranspileTypescriptCache.get(fsPathTs);
-      if (!cachedResource) {
-        cachedResource = { mtime: 0, code: '' };
-        TranspileTypescriptCache.set(fsPathTs, cachedResource);
-      }
-
-      const uriTs = Uri.file(fsPathTs);
-      const stat = await workspace.fs.stat(uriTs);
-
-      let response = cachedResource.code;
-      if (stat.mtime > cachedResource.mtime) {
+    try {
+      const cachedResource = TranspileTypescriptCache.get(fsPathTs);
+      let response = cachedResource?.code ?? '';
+      if (!cachedResource || stat.mtime > cachedResource.mtime) {
         const babelified = await Typescript.transpileUri(uriTs, { sourceMaps: 'inline' });
         response = babelified?.code ?? '';
         TranspileTypescriptCache.set(fsPathTs, { mtime: stat.mtime, code: response });
         Log.server(`LiveTranspileTypescript: ${fsPathTs} transpiled successfully`, Level.INFO);
       }
 
-      res.send(response);
+      res.type('application/javascript').send(response);
     } catch (error: any) {
-      // Does not exist js file
       Log.server(`LiveTranspileTypescript: ${error.message}`, Level.ERROR);
       next();
     }
