@@ -10,6 +10,7 @@ import moduleBundler from '@ui5/builder/processors/bundlers/moduleBundler';
 import Ui5Project from '../Ui5Project';
 import Config from '../../Utils/ConfigVscode';
 import Log from '../../Utils/LogVscode';
+import { Level } from '../../Types/Types';
 import { parseUi5Version } from '../../Utils/Ui5';
 import { isDebugFilePath, minifyContents } from './Minify';
 
@@ -64,7 +65,7 @@ function minifyNonJs(content: string, fileName: string): string {
   return content;
 }
 
-async function bundle(
+async function bundleOnce(
   modules: Record<string, string>,
   bundleName: string,
   ui5Version: string,
@@ -107,6 +108,50 @@ async function bundle(
     content: await result.bundle.getString(),
     sourceMap: sourceMaps ? await result.sourceMap?.getString() : undefined,
   };
+}
+
+/** XML documents the UI5 bundler can not analyze (it aborts the whole build) */
+const xmlAnalysisError = /(?:Invalid empty XML document: |Error while parsing XML document )(\S+?\.xml)\b/;
+
+/**
+ * Bundles with the UI5 CLI bundler. Empty or malformed XML views/fragments make the bundler fail
+ * (it analyzes them for dependencies); like openui5-preload did, they are embedded as plain text
+ * in an additional sap.ui.require.preload call instead of failing the build
+ */
+async function bundle(
+  modules: Record<string, string>,
+  bundleName: string,
+  ui5Version: string,
+  bOptimize: boolean,
+  sourceMaps: Record<string, string> | undefined
+): Promise<{ content: string; sourceMap?: string }> {
+  const pending = { ...modules };
+  const raw: Record<string, string> = {};
+  for (;;) {
+    let result;
+    try {
+      result = await bundleOnce(pending, bundleName, ui5Version, bOptimize, sourceMaps);
+    } catch (oError: any) {
+      const moduleName = xmlAnalysisError.exec(oError?.message ?? '')?.[1];
+      if (!moduleName || !(moduleName in pending)) {
+        throw oError;
+      }
+      Log.builder(`${moduleName} is not a valid XML document, added to the preload as plain text`, Level.WARNING);
+      // with `optimize` the bundler would have minified it: do the same (xmlmin also works on invalid XML)
+      raw[moduleName] = bOptimize ? minifyNonJs(pending[moduleName], moduleName) : pending[moduleName];
+      delete pending[moduleName];
+      continue;
+    }
+    if (Object.keys(raw).length) {
+      const rawPreload = `sap.ui.require.preload(${JSON.stringify(raw, null, '\t')});\n`;
+      // keep the sourceMappingURL comment as the last line
+      const mapComment = /\/\/# sourceMappingURL=\S+\s*$/.exec(result.content);
+      result.content = mapComment
+        ? result.content.slice(0, mapComment.index) + rawPreload + mapComment[0]
+        : result.content.replace(/\n?$/, '\n') + rawPreload;
+    }
+    return result;
+  }
 }
 
 export default {
