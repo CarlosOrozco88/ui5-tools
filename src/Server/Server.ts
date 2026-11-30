@@ -1,8 +1,7 @@
-import { window } from 'vscode';
+import { env, Uri, window } from 'vscode';
 
 import express from 'express';
 
-import open from 'open';
 import http from 'http';
 import https from 'https';
 import portfinder from 'portfinder';
@@ -142,7 +141,12 @@ const Server = {
 
           if (openBrowser && !newConfigParams.restarting) {
             const ui5ToolsIndex = Utils.getUi5ToolsIndexFolder();
-            open(`${newConfigParams.protocol}://${newConfigParams.host}:${newConfigParams.port}/${ui5ToolsIndex}/`);
+            // openExternal also works in remote sessions (SSH/WSL/Codespaces), forwarding localhost ports
+            env.openExternal(
+              Uri.parse(
+                `${newConfigParams.protocol}://${newConfigParams.host}:${newConfigParams.port}/${ui5ToolsIndex}/`
+              )
+            );
           }
         });
       } catch (e: any) {
