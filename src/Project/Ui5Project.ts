@@ -285,6 +285,7 @@ export default class Ui5Project {
       compressFiles = compressFiles && !!Config.builder('uglifySources');
       createDebugFiles = createDebugFiles && !!Config.builder('debugSources');
       createPreload = createPreload && !!Config.builder('buildPreload');
+      let sourceMaps = !!Config.builder('sourceMaps');
 
       // Check that we are not deleting files from working folder
       if (sWorkingFolder === sDestFolder) {
@@ -295,6 +296,7 @@ export default class Ui5Project {
         compressFiles = false;
         createDebugFiles = false;
         cleanFiles = false;
+        sourceMaps = false;
       }
 
       // clean dist folder
@@ -340,14 +342,14 @@ export default class Ui5Project {
       // transpile ts files
       increment += 10 * multiplier;
       progress?.report({ increment: increment, message: `${folderName} Transpile ts files` });
-      await Typescript.build(sDestFolder, { sourceMaps: false });
+      await Typescript.build(sDestFolder, { sourceMaps });
       increment = 0;
 
       // create dbg files and minify js files (UI5 CLI minifier)
       increment += 10 * multiplier;
       if (createDebugFiles || compressFiles) {
         progress?.report({ increment: increment, message: `${folderName} Creating dbg files and minifying js` });
-        await Minify.build(sDestFolder, { debug: createDebugFiles, minify: compressFiles });
+        await Minify.build(sDestFolder, { debug: createDebugFiles, minify: compressFiles, sourceMaps });
         increment = 0;
       }
 
@@ -366,7 +368,7 @@ export default class Ui5Project {
         if (!cleanFolder) {
           await Preload.clean(this, sDestFolder);
         }
-        await Preload.build(this, sDestFolder, sDestFolder);
+        await Preload.build(this, sDestFolder, sDestFolder, { sourceMaps });
         increment = 0;
       }
 

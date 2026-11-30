@@ -138,6 +138,7 @@ UI5TOOLS_IMPORT_PASSWORD=
 - `ui5-tools.builder.uglifyPreload`: Uglify Component-preload.js when building. If uglifySources is activated, this flag is redundant | default: `false`
 - `ui5-tools.builder.uglifySources`: Uglify Component-preload.js and all js files when building | default: `true`
 - `ui5-tools.builder.uglifySourcesExclude`: Exclude uri for uglify, generate a RelativePattern to exclude, can be n separated by comma | default: ``
+- `ui5-tools.builder.sourceMaps`: Generate source maps (.map files) when building, like `ui5 build`: minified, -dbg and preload files map back to the original TypeScript/JavaScript sources. The .map files are also deployed | default: `false`
 - `ui5-tools.builder.preloadSrc`: Array with all patterns to include/exclude in Component-preload.js | default: `"**/*.js", "**/*.fragment.html", "**/*.fragment.json", "**/*.fragment.xml", "**/*.view.html", "**/*.view.json", "**/*.view.xml", "**/*.properties", "!**/*-dbg.js"`
 - `ui5-tools.builder.buildLess`: Auto build less files into css when saving changes | default: `true`
 - `ui5-tools.builder.replaceStrings`: Replace strings when building | default: `true`

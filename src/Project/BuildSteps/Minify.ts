@@ -47,37 +47,107 @@ export async function minifyContents(files: Record<string, string>): Promise<Rec
   return minified;
 }
 
+const sourceMappingUrlComment = /\n?\/\/# sourceMappingURL=(\S+)\s*$/;
+
+/**
+ * Copies a non-minified js file to its `-dbg` variant. With source maps, the `.map` of the file
+ * (e.g. TypeScript -> js) is copied too and referenced from the `-dbg` file.
+ */
+function copyDebugFile(fsPath: string, sourceMaps: boolean) {
+  const dbgPath = getDebugFilePath(fsPath);
+  let content = fs.readFileSync(fsPath, 'utf8');
+  const mapPath = `${fsPath}.map`;
+  if (sourceMaps && sourceMappingUrlComment.test(content) && fs.existsSync(mapPath)) {
+    const map = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+    map.file = path.basename(dbgPath);
+    fs.writeFileSync(`${dbgPath}.map`, JSON.stringify(map));
+    content = content.replace(sourceMappingUrlComment, `\n//# sourceMappingURL=${path.basename(dbgPath)}.map`);
+  }
+  fs.writeFileSync(dbgPath, content);
+}
+
+/**
+ * terser does not copy `sourcesContent` from the input source map, so the minified map would point to
+ * sources that are not deployed (e.g. the .ts files). Embed them: from the input map (TypeScript) or,
+ * for plain javascript, the original code (the `-dbg` file)
+ */
+async function embedSourcesContent(sourceMapResource: any, inputMapResource: any, dbgResource: any) {
+  const map = JSON.parse(await sourceMapResource.getString());
+  if (map.sourcesContent?.every((content: string | null) => content != null)) {
+    return;
+  }
+  const contents: Record<string, string> = {};
+  if (inputMapResource) {
+    const inputMap = JSON.parse(await inputMapResource.getString());
+    (inputMap.sources || []).forEach((source: string, i: number) => {
+      if (inputMap.sourcesContent?.[i] != null) contents[source] = inputMap.sourcesContent[i];
+    });
+  }
+  const dbgName = path.posix.basename(dbgResource.getPath());
+  const dbgCode = (await dbgResource.getString()).replace(sourceMappingUrlComment, '');
+  map.sourcesContent = map.sources.map((source: string) => contents[source] ?? (source === dbgName ? dbgCode : null));
+  sourceMapResource.setString(JSON.stringify(map));
+}
+
 export default {
   /**
-   * Creates the `-dbg` variants of all javascript files and minifies them (UI5 CLI minifier)
+   * Creates the `-dbg` variants of all javascript files and minifies them (UI5 CLI minifier).
+   * With `sourceMaps`, minified and `-dbg` files get a `.map` pointing to the original sources
+   * (chaining the TypeScript source maps, as `ui5 build` does)
    */
-  async build(folderPath: string, { debug, minify }: { debug: boolean; minify: boolean }): Promise<void> {
+  async build(
+    folderPath: string,
+    { debug, minify, sourceMaps = false }: { debug: boolean; minify: boolean; sourceMaps?: boolean }
+  ): Promise<void> {
     const toRelative = (uri: Uri) => path.relative(folderPath, uri.fsPath).split(path.sep).join('/');
-    const jsFiles = (await workspace.findFiles(new RelativePattern(folderPath, '**/*.js'))).filter(
-      (uri) => !isDebugFilePath(uri.fsPath)
-    );
+    const jsFiles = (await workspace.findFiles(new RelativePattern(folderPath, '**/*.js')))
+      .filter((uri) => !isDebugFilePath(uri.fsPath))
+      .map(toRelative);
+
+    let toMinify: string[] = [];
+    if (minify) {
+      const uglifySourcesExclude = Config.builder('uglifySourcesExclude') as string;
+      toMinify = (await workspace.findFiles(new RelativePattern(folderPath, '**/*.js'), uglifySourcesExclude))
+        .filter((uri) => !isDebugFilePath(uri.fsPath))
+        .map(toRelative);
+    }
 
     if (debug) {
       Log.builder(`Create dbg files ${folderPath}`);
-      for (const uri of jsFiles) {
-        await workspace.fs.copy(uri, Uri.file(getDebugFilePath(uri.fsPath)), { overwrite: true });
+      // minified files get their -dbg variant from the minifier (with its source map)
+      for (const file of jsFiles.filter((f) => !toMinify.includes(f))) {
+        copyDebugFile(path.join(folderPath, file), sourceMaps);
       }
     }
 
-    if (minify) {
+    if (toMinify.length) {
       Log.builder(`Minify js files ${folderPath}`);
-      const uglifySourcesExclude = Config.builder('uglifySourcesExclude') as string;
-      const toMinify = (await workspace.findFiles(new RelativePattern(folderPath, '**/*.js'), uglifySourcesExclude))
-        .filter((uri) => !isDebugFilePath(uri.fsPath))
-        .map(toRelative);
+      const resources = toMinify.map((file) =>
+        createResource({ path: `/resources/${file}`, string: fs.readFileSync(path.join(folderPath, file), 'utf8') })
+      );
+      // fs for the minifier to read the input source maps (/resources/<file> -> folderPath/<file>)
+      const mapFs = {
+        readFile: (virtualPath: string, ...args: any[]) =>
+          (fs.readFile as any)(path.join(folderPath, virtualPath.replace(/^\/resources\//, '')), ...args),
+      };
+      const results = await minifier({
+        resources,
+        fs: sourceMaps ? mapFs : undefined,
+        options: { addSourceMappingUrl: sourceMaps, readSourceMappingUrl: sourceMaps },
+      });
 
-      const contents: Record<string, string> = {};
-      for (const file of toMinify) {
-        contents[file] = fs.readFileSync(path.join(folderPath, file), 'utf8');
-      }
-      const minified = await minifyContents(contents);
-      for (const [file, content] of Object.entries(minified)) {
-        await workspace.fs.writeFile(Uri.file(path.join(folderPath, file)), Buffer.from(content));
+      for (const { resource, dbgResource, sourceMapResource, dbgSourceMapResource } of results) {
+        const write = async (res: any) =>
+          fs.writeFileSync(path.join(folderPath, res.getPath().replace(/^\/resources\//, '')), await res.getString());
+        await write(resource);
+        if (sourceMaps) {
+          await embedSourcesContent(sourceMapResource, dbgSourceMapResource, dbgResource);
+          await write(sourceMapResource);
+        }
+        if (debug) {
+          await write(dbgResource);
+          if (sourceMaps && dbgSourceMapResource) await write(dbgSourceMapResource);
+        }
       }
     }
   },

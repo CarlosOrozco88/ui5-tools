@@ -449,6 +449,11 @@
           "default": false,
           "description": "Uglify Component-preload.js when building. If uglifySources is activated, this flag is redundant"
         },
+        "ui5-tools.builder.sourceMaps": {
+          "type": "boolean",
+          "default": false,
+          "description": "Generate source maps (.map files) when building, like `ui5 build`: minified, -dbg and preload files map back to the original TypeScript/JavaScript sources. The .map files are also deployed"
+        },
         "ui5-tools.builder.buildPreload": {
           "type": "boolean",
           "default": "true",

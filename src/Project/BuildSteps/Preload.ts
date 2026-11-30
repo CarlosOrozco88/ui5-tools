@@ -68,10 +68,12 @@ async function bundle(
   modules: Record<string, string>,
   bundleName: string,
   ui5Version: string,
-  bOptimize: boolean
-): Promise<string> {
+  bOptimize: boolean,
+  sourceMaps: Record<string, string> | undefined
+): Promise<{ content: string; sourceMap?: string }> {
   const { major, minor, patch } = parseUi5Version(ui5Version);
-  const resources = Object.entries(modules).map(([moduleName, content]) =>
+  // source maps of the modules are only read by the bundler, they are not part of the bundle
+  const resources = Object.entries({ ...modules, ...sourceMaps }).map(([moduleName, content]) =>
     createResource({ path: `/resources/${moduleName}`, string: content })
   );
   const [result] = await moduleBundler({
@@ -94,21 +96,26 @@ async function bundle(
         // like openui5-preload `compress`: minify JSON and XML (JS is minified before)
         optimize: bOptimize,
         ignoreMissingModules: true,
-        sourceMap: false,
+        sourceMap: !!sourceMaps,
       },
       targetUi5CoreVersion: major ? `${major}.${minor}.${patch}` : undefined,
       // UI5 1.x can load non-AMD modules embedded as strings (eval); UI5 2.x can not
       allowStringBundling: !major || major < 2,
     },
   });
-  return result.bundle.getString();
+  return {
+    content: await result.bundle.getString(),
+    sourceMap: sourceMaps ? await result.sourceMap?.getString() : undefined,
+  };
 }
 
 export default {
   async clean(ui5Project: Ui5Project, destPath: string): Promise<void> {
     const { isLibrary } = ui5Project;
 
-    const aFiles = isLibrary ? [`library-preload.json`, `library-preload.js`] : [`Component-preload.js`];
+    const aFiles = isLibrary
+      ? [`library-preload.json`, `library-preload.js`, `library-preload.js.map`]
+      : [`Component-preload.js`, `Component-preload.js.map`];
     for (let i = 0; i < aFiles.length; i++) {
       const uriToDelete = Uri.file(path.join(destPath, aFiles[i]));
       Log.builder(`Deleting file ${uriToDelete.fsPath}`);
@@ -123,7 +130,12 @@ export default {
     }
   },
 
-  async build(ui5Project: Ui5Project, srcPath: string, destPath: string): Promise<void> {
+  async build(
+    ui5Project: Ui5Project,
+    srcPath: string,
+    destPath: string,
+    { sourceMaps = false }: { sourceMaps?: boolean } = {}
+  ): Promise<void> {
     const { isLibrary, namespace } = ui5Project;
 
     Log.builder(`Create preload into ${destPath}`);
@@ -175,7 +187,24 @@ export default {
 
     let output: string;
     if (format === 'bundler') {
-      output = await bundle(modules, `${preloadModuleName}.js`, ui5Version, bCompress);
+      let moduleSourceMaps: Record<string, string> | undefined;
+      if (sourceMaps) {
+        moduleSourceMaps = {};
+        for (const file of files.filter((f) => fs.existsSync(path.join(destPath, `${f}.map`)))) {
+          moduleSourceMaps[`${namespaceBars}/${file}.map`] = fs.readFileSync(
+            path.join(destPath, `${file}.map`),
+            'utf8'
+          );
+        }
+      }
+      const result = await bundle(modules, `${preloadModuleName}.js`, ui5Version, bCompress, moduleSourceMaps);
+      output = result.content;
+      if (result.sourceMap) {
+        await workspace.fs.writeFile(
+          Uri.file(path.join(destPath, `${preloadFileName}.map`)),
+          Buffer.from(result.sourceMap)
+        );
+      }
     } else {
       const preloadObject = {
         version: '2.0',
