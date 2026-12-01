@@ -16,6 +16,8 @@
 - TypeScript declaration files (`*.d.ts`) are no longer copied to the build/deploy
 - An empty or malformed XML view/fragment no longer breaks the preload: it is added as plain text and a warning is logged
 - Live-transpiled TypeScript is served as `application/javascript`
+- Fixed removing/re-adding a project while the server is running (Express 5): the project was still served, or was not added again when its manifest changed
+- Fixed the livereload server throwing an error on every page load (and never answering other URLs)
 - Fixed per-target OData credentials with the `Other` proxy
 - Warning when the CDN of the configured UI5 version is not available
 - The browser is opened with the VS Code API, so it also works in remote sessions

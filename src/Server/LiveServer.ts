@@ -9,12 +9,12 @@ import Utils from '../Utils/ExtensionVscode';
 import Config from '../Utils/ConfigVscode';
 import Log from '../Utils/LogVscode';
 import { ServerOptions } from '../Types/Types';
-import { NextFunction, Request, Response } from 'express';
 import Server from './Server';
 import Finder from '../Project/Finder';
 
 let liveServer: http.Server | https.Server | undefined;
 let liveServerWS: WebSocketServer | undefined;
+let liveReloadScript: Buffer | undefined;
 
 export default {
   liveServerWS: undefined,
@@ -40,7 +40,6 @@ export default {
         const protocol = Config.server('protocol');
 
         if (protocol === 'http') {
-          //@ts-ignore
           liveServer = http.createServer(this.serveLiveReloadScript);
         } else {
           const certData = Utils.getHttpsCert();
@@ -49,7 +48,6 @@ export default {
               'HTTPS protocol selected but no certificate files found in cert/server.pem and cert/server.key'
             );
           }
-          //@ts-ignore
           liveServer = https.createServer(certData, this.serveLiveReloadScript);
         }
         liveServer.listen(portLiveReload);
@@ -116,14 +114,16 @@ export default {
     this.debug(`Error: + ${error}`);
   },
 
-  serveLiveReloadScript(req: Request, res: Response, next: NextFunction): void {
-    if (req.url.indexOf('/livereload.js') === 0) {
-      res.writeHead(200, {
-        'Content-Type': 'text/javascript',
-      });
-      res.end(fs.readFileSync(path.join(Utils.getExtensionFsPath(), 'static', 'scripts', 'livereload.js')));
+  /** Request handler of the livereload http(s) server (plain node server, not express): serves the client script */
+  serveLiveReloadScript(req: http.IncomingMessage, res: http.ServerResponse): void {
+    if (req.url?.startsWith('/livereload.js')) {
+      liveReloadScript ??= fs.readFileSync(path.join(Utils.getExtensionFsPath(), 'static', 'scripts', 'livereload.js'));
+      res.writeHead(200, { 'Content-Type': 'text/javascript' });
+      res.end(liveReloadScript);
+      return;
     }
-    next();
+    res.writeHead(404);
+    res.end();
   },
 
   middleware({ serverApp, portLiveReload }: ServerOptions): void {
