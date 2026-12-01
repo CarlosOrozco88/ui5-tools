@@ -647,7 +647,6 @@
     "pretty-data": "0.40.0",
     "ui5-nwabap-deployer-core": "1.0.23",
     "ui5-nwabap-deployer-core-v2": "npm:ui5-nwabap-deployer-core@2.2.8",
-    "undici": "7.30.2",
     "ws": "8.23.1"
   },
   "packageManager": "pnpm@12.6.0"

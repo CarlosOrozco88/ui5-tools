@@ -398,10 +398,6 @@ export default {
     oDeployOptions.ui5.transportno = '';
     oDeployOptions.ui5.transport_use_user_match = false;
 
-    const processReject = Fetch.setUnautorized(
-      oDeployOptions.conn?.useStrictSSL,
-      !!Config.deployer('rejectUnauthorized')
-    );
     const oTransportManager = this.getTransportManager(oDeployOptions);
 
     const transportno: string = await new Promise((resolve, reject) => {
@@ -409,9 +405,9 @@ export default {
         oDeployOptions.ui5.package,
         oDeployOptions.ui5.transport_text,
         async function (oError: Error, sTransportNo: string) {
-          processReject.restore();
           if (oError) {
             reject(oError);
+            return;
           }
           resolve(sTransportNo);
         }
@@ -575,10 +571,6 @@ export default {
 
       this.autoSaveOrder(ui5Project, oDeployOptions);
 
-      const processReject = Fetch.setUnautorized(
-        oDeployOptions.conn?.useStrictSSL,
-        !!Config.deployer('rejectUnauthorized')
-      );
       try {
         const patternFiles = new RelativePattern(ui5Project.fsPathDeploy, `**/*`);
         const aProjectFiles = await workspace.findFiles(patternFiles);
@@ -618,11 +610,8 @@ export default {
 
           await ui5DeployerCore.deployUI5toNWABAP(oDeployOptions, aProjectResources, oLoggerProgress);
         }
-
-        processReject.restore();
       } catch (oError: any) {
         progress?.report({ increment: 100 * multiplier, message: oError.message });
-        processReject.restore();
 
         throw new Error(oError);
       }
@@ -638,6 +627,7 @@ export default {
    * operation) before sending them anywhere else. Credentials rejected with 401 fail right away without requests.
    */
   async checkCredentials(oDeployOptions: DeployOptions) {
+    this.applyCertificatePolicy(oDeployOptions);
     const sKey = getCredentialsKey(oDeployOptions);
     if (rejectedCredentials.has(sKey)) {
       throw new Error(
@@ -650,10 +640,9 @@ export default {
     }
     const sClient = oDeployOptions.conn?.client;
     const sUrl = `${getSystemUrl(oDeployOptions)}/sap/bc/adt/discovery${sClient ? `?sap-client=${sClient}` : ''}`;
-    const bIgnoreCertErrors = oDeployOptions.conn?.useStrictSSL === false && !Config.deployer('rejectUnauthorized');
     let iStatus: number;
     try {
-      iStatus = await Fetch.status(sUrl, oDeployOptions.auth ?? {}, bIgnoreCertErrors);
+      iStatus = await Fetch.status(sUrl, oDeployOptions.auth ?? {});
     } catch (oError: any) {
       throw new Error(`Cannot connect to ${getSystemUrl(oDeployOptions)}: ${oError.cause?.message ?? oError.message}`);
     }
@@ -664,6 +653,16 @@ export default {
       acceptedCredentials.add(sKey);
     }
     // other statuses: the deploy/transport request reports its own error
+  },
+
+  /**
+   * Systems with conn.useStrictSSL false in ui5-tools.json skip the certificate validation (self-signed certificates),
+   * unless ui5-tools.deployer.rejectUnauthorized is enabled. Only the connections to that system are affected.
+   */
+  applyCertificatePolicy(oDeployOptions: DeployOptions) {
+    if (oDeployOptions.conn?.useStrictSSL === false && !Config.deployer('rejectUnauthorized')) {
+      Fetch.allowInsecureHost(getSystemUrl(oDeployOptions));
+    }
   },
 
   /** Remembers credentials rejected with 401 and returns the error to throw */
@@ -705,10 +704,9 @@ export default {
     oDeployOptions: DeployOptions
   ): Promise<Exclude<DeployMethod, 'Auto'>> {
     const sUrl = `${sServer}/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/$metadata${sClient ? `?sap-client=${sClient}` : ''}`;
-    const bIgnoreCertErrors = oDeployOptions.conn.useStrictSSL === false && !Config.deployer('rejectUnauthorized');
     let iStatus: number;
     try {
-      iStatus = await Fetch.status(sUrl, oDeployOptions.auth, bIgnoreCertErrors);
+      iStatus = await Fetch.status(sUrl, oDeployOptions.auth);
     } catch (oError: any) {
       throw new Error(`Cannot connect to ${sServer}: ${oError.cause?.message ?? oError.message}`);
     }

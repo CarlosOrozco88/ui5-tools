@@ -235,9 +235,6 @@ importers:
       ui5-nwabap-deployer-core-v2:
         specifier: npm:ui5-nwabap-deployer-core@2.2.8
         version: ui5-nwabap-deployer-core@2.2.8(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
-      undici:
-        specifier: 7.30.2
-        version: 7.30.2
       ws:
         specifier: 8.23.1
         version: 8.23.1
@@ -2165,10 +2162,6 @@ packages:
   undici@6.29.1:
     resolution: {integrity: sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==}
     engines: {node: '>=18.17'}
-
-  undici@7.30.2:
-    resolution: {integrity: sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA==}
-    engines: {node: '>=20.18.1'}
 
   unicorn-magic@0.4.1:
     resolution: {integrity: sha512-lzlXPoVB0Uy/FvTaUgX39RbixYiSKoc3JSoSf01+0c2B6FR3qdYIPN7Qjo/AV7n6sqLCk0509cT3LRj1oSZ1+A==}
@@ -4303,8 +4296,6 @@ snapshots:
   undici-types@6.21.0: {}
 
   undici@6.29.1: {}
-
-  undici@7.30.2: {}
 
   unicorn-magic@0.4.1: {}
 
