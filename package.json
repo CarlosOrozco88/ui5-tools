@@ -304,6 +304,10 @@
       {
         "command": "ui5-tools.menu.tests.run",
         "title": "UI5 Tools: Tests > Run tests"
+      },
+      {
+        "command": "ui5-tools.tests.configureAi",
+        "title": "UI5 Tools: Tests > Configure AI agents (Claude Code)"
       }
     ],
     "configuration": {

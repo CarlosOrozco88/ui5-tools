@@ -30,6 +30,8 @@ import ODataServices from './OData/ODataServices';
 import TestScaffold from './Tests/TestScaffold';
 import TestRunner from './Tests/TestRunner';
 import TestExplorer from './Tests/TestExplorer';
+import LocalApi from './Tests/LocalApi';
+import AiIntegration from './Tests/AiIntegration';
 import { Level } from './Types/Types';
 
 /** Settings that change how the ui5 projects are detected or their paths */
@@ -166,10 +168,13 @@ export async function activate(context: ExtensionContext): Promise<void> {
   subscriptions.push(registerCommand('ui5-tools.menu.tests.add', (oResource) => TestScaffold.addTests(oResource)));
   subscriptions.push(registerCommand('ui5-tools.tests.run', () => TestRunner.runCommand()));
   subscriptions.push(registerCommand('ui5-tools.menu.tests.run', (oResource) => TestRunner.runCommand(oResource)));
+  subscriptions.push(registerCommand('ui5-tools.tests.configureAi', () => AiIntegration.configure()));
 
   await StatusBar.init(subscriptions);
   await TestRunner.initStatusBar(subscriptions);
   TestExplorer.init(subscriptions);
+  // local API for AI agents and scripts (.ui5-tools/api.json)
+  LocalApi.start().catch((oError) => Log.general(`Tests: local API not started: ${oError.message}`, Level.ERROR));
 
   Watcher.start();
 
@@ -179,8 +184,9 @@ export async function activate(context: ExtensionContext): Promise<void> {
   }
 }
 
-export function deactivate(): void {
+export function deactivate(): Promise<void> | void {
   // stop child processes started by the extension
   TsInterfaceGenerator.stop();
   Watcher.close();
+  return LocalApi.stop();
 }
