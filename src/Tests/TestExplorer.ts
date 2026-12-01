@@ -272,7 +272,8 @@ const TestExplorer = {
     const sTestFolder = path.join(ui5Project.fsPathWorking, 'test');
     const aPageIds = new Set<string>();
     for (const oSuiteTest of aSuite) {
-      const sPageFile = await existingModuleFile(path.join(sTestFolder, `${oSuiteTest.name}.qunit`));
+      // pages of several devices share the test module
+      const sPageFile = await existingModuleFile(path.join(sTestFolder, `${oSuiteTest.suiteName}.qunit`));
       const sPageId = `page:${ui5Project.folderName}:${oSuiteTest.name}`;
       aPageIds.add(sPageId);
       const oPageItem = TestExplorer.getOrCreate(

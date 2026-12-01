@@ -69,6 +69,8 @@ export class HeadlessBrowser {
   port = 0;
   /** product and version, e.g. Chrome/158.0.8127.38 */
   version = '';
+  /** default user agent */
+  userAgent = '';
 
   /**
    * @param bVisible a normal window instead of headless (debugging)
@@ -133,9 +135,9 @@ export class HeadlessBrowser {
       });
     });
     this.socket.on('message', (data) => this.onMessage(data.toString()));
-    this.version = await this.send('Browser.getVersion')
-      .then((o) => String(o.product ?? ''))
-      .catch(() => '');
+    const oVersion = await this.send('Browser.getVersion').catch(() => ({}));
+    this.version = String(oVersion.product ?? '');
+    this.userAgent = String(oVersion.userAgent ?? '');
     // the browser crashed or was closed: nothing pending waits forever
     this.socket.on('close', () => this.rejectPending('The browser connection closed'));
     oProcess.on('exit', () => this.rejectPending('The browser exited'));

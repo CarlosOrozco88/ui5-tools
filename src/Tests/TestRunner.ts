@@ -12,7 +12,8 @@ import Utils from '../Utils/ExtensionVscode';
 import { Level } from '../Types/Types';
 import { HeadlessBrowser } from './Browser';
 import { REPORT_BINDING, REPORTER_SCRIPT } from './Reporter';
-import { getViewport, handleScreenshot, SCREENSHOT_SCRIPT, ScreenshotContext } from './Screenshots';
+import { handleScreenshot, SCREENSHOT_SCRIPT, ScreenshotContext } from './Screenshots';
+import { emulate, handleViewport, MOBILE_VIEWPORT_SCRIPT } from './Viewports';
 import { DEBUG_START_PATH } from '../Server/Middlewares/TestResources';
 import { mapStack } from './StackMapper';
 import { computeCoverage, CoverageDetails, mergeCoverage, ScriptCoverage, summarize } from './Coverage';
@@ -29,7 +30,12 @@ import {
 
 /** A test of the UI5 Test Starter suite (testsuite.qunit) of a project */
 export interface SuiteTest {
+  /** name of the page in the results: the test name of the suite, with its device when it has several */
   name: string;
+  /** test name of the suite (page URL and test module) */
+  suiteName: string;
+  /** device the page runs as (ui5tools.devices of the test in the suite) */
+  device?: string;
   title?: string;
   /** page URL relative to the project root (as the Test Starter resolves it) */
   page: string;
@@ -205,14 +211,28 @@ const TestRunner = {
     const sDefaultPage = oConfig?.defaults?.page ?? DEFAULT_PAGE;
     return Object.entries<any>(oConfig?.tests ?? {})
       .filter(([, oTest]) => !oTest?.skip)
-      .map(([name, oTest]) => ({
-        name,
-        title: oTest?.title,
-        page: String(oTest?.page ?? sDefaultPage)
-          .replace(/^ui5:\/\//, '')
-          .replace('{suite}', sSuite)
-          .replace('{name}', name),
-      }));
+      .flatMap(([sName, oTest]) => {
+        const oBase = {
+          suiteName: sName,
+          page: String(oTest?.page ?? sDefaultPage)
+            .replace(/^ui5:\/\//, '')
+            .replace('{suite}', sSuite)
+            .replace('{name}', sName),
+        };
+        // ui5tools: { devices: ['desktop', 'phone'] }: the page runs once per device, "unit/unitTests [phone]"
+        const aDevices: string[] = Array.isArray(oTest?.ui5tools?.devices)
+          ? oTest.ui5tools.devices.filter((d: unknown) => typeof d === 'string' && d)
+          : [];
+        if (!aDevices.length) {
+          return [{ ...oBase, name: sName, title: oTest?.title }];
+        }
+        return aDevices.map((sDevice) => ({
+          ...oBase,
+          name: `${sName} [${sDevice}]`,
+          title: oTest?.title ? `${oTest.title} [${sDevice}]` : undefined,
+          device: sDevice,
+        }));
+      });
   },
 
   /** Development server origin, starting the server when it is stopped */
@@ -289,6 +309,7 @@ const TestRunner = {
               page: oDebugPage,
               project: ui5Project,
               updateScreenshots: oOptions.updateScreenshots,
+              device: oTest.device,
             });
             aPages[iIndex] = oPage;
             oOptions.onPage?.(ui5Project, oPage);
@@ -362,6 +383,7 @@ const TestRunner = {
       page?: { targetId: string; sessionId: string };
       project?: Ui5Project;
       updateScreenshots?: boolean;
+      device?: string;
     } = {}
   ): Promise<TestPageResult> {
     const tStart = Date.now();
@@ -383,6 +405,10 @@ const TestRunner = {
           browserVersion: oBrowser.version,
           names: new Set(),
           results: new Map(),
+          device: oPageOptions.device,
+          // set with the emulation of the page
+          page: { label: 'default', width: 0, height: 0, mobile: false },
+          viewport: { label: 'default', width: 0, height: 0 },
         }
       : undefined;
     let fnFinish: () => void = () => undefined;
@@ -406,6 +432,12 @@ const TestRunner = {
         return;
       }
       const { type, data } = JSON.parse(oParams.payload);
+      if (type === 'viewport') {
+        if (oShots) {
+          aMappings.push(handleViewport(oBrowser, sessionId, data, oShots));
+        }
+        return;
+      }
       if (type === 'screenshot') {
         if (oShots) {
           aMappings.push(handleScreenshot(oBrowser, sessionId, data, oShots));
@@ -462,18 +494,19 @@ const TestRunner = {
 
     let sStatus: TestPageResult['status'];
     try {
-      const oViewport = getViewport();
-      await oBrowser.send(
-        'Emulation.setDeviceMetricsOverride',
-        { width: oViewport.width, height: oViewport.height, deviceScaleFactor: 1, mobile: false },
-        sessionId
-      );
+      // device (user agent, mobile, touch, viewport) or the default viewport, before the page loads
+      const oEmulated = await emulate(oBrowser, sessionId, oPageOptions.device);
+      if (oShots) {
+        const sLabel = oPageOptions.device ?? 'default';
+        oShots.page = { label: sLabel, ...oEmulated };
+        oShots.viewport = { label: sLabel, width: oEmulated.width, height: oEmulated.height };
+      }
       await oBrowser.send('Runtime.enable', {}, sessionId);
       await oBrowser.send('Page.enable', {}, sessionId);
       await oBrowser.send('Runtime.addBinding', { name: REPORT_BINDING }, sessionId);
       ({ identifier: sReporterScript } = await oBrowser.send(
         'Page.addScriptToEvaluateOnNewDocument',
-        { source: `${SCREENSHOT_SCRIPT}\n${REPORTER_SCRIPT}` },
+        { source: `${oEmulated.mobile ? `${MOBILE_VIEWPORT_SCRIPT}\n` : ''}${SCREENSHOT_SCRIPT}\n${REPORTER_SCRIPT}` },
         sessionId
       ));
       if (oPageOptions.coverage) {

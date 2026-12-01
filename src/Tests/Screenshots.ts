@@ -37,12 +37,6 @@ export const RENDERING_FLAGS = [
   '--hide-scrollbars',
 ];
 
-/** Fixed viewport of the test pages (CSS pixels, device scale factor 1) */
-export function getViewport() {
-  const aMatch = String(Config.property('viewport', 'test') ?? '').match(/^\s*(\d+)\s*x\s*(\d+)\s*$/i);
-  return aMatch ? { width: Number(aMatch[1]), height: Number(aMatch[2]) } : { width: 1280, height: 1024 };
-}
-
 export interface ScreenshotOptions {
   /** maximum ratio (0-1) of different pixels (anti-aliasing excluded); default ui5-tools.test.screenshotThreshold */
   threshold?: number;
@@ -113,6 +107,12 @@ interface ScreenshotRequest {
 
 export interface ScreenshotContext {
   ui5Project: Ui5Project;
+  /** device of the page (ui5tools.devices of the suite), part of the baseline names */
+  device?: string;
+  /** viewport the page started with (default or of its device) */
+  page: { label: string; width: number; height: number; mobile: boolean };
+  /** current viewport (assert.viewport); not the page one: part of the baseline names */
+  viewport: { label: string; width: number; height: number };
   update: boolean;
   browserVersion: string;
   /** names already used in the page (duplicates) */
@@ -226,7 +226,7 @@ export const SCREENSHOT_SCRIPT = `(function () {
   var SKIP = { SCRIPT: 1, STYLE: 1, TEMPLATE: 1, NOSCRIPT: 1, LINK: 1, META: 1 };
   var pending = {};
   var nextId = 1;
-  window.__ui5toolsScreenshotResult = function (id, result) {
+  window.__ui5toolsAnswer = function (id, result) {
     var fn = pending[id];
     delete pending[id];
     if (fn) { fn(result); }
@@ -277,6 +277,17 @@ export const SCREENSHOT_SCRIPT = `(function () {
     });
     var pTimeout = new Promise(function (resolve) { setTimeout(resolve, 15000); });
     return Promise.race([Promise.all(aLoads), pTimeout]).then(function () { return document.fonts.ready; });
+  }
+  /** the CSS of the theme of every loaded library (the Test Starter runs the tests without waiting for it) */
+  function themeApplied() {
+    return new Promise(function (resolve) {
+      var tStart = Date.now();
+      (function check() {
+        var bApplied = true;
+        try { bApplied = sap.ui.getCore().isThemeApplied(); } catch (e) { /* no UI5 */ }
+        if (bApplied || Date.now() - tStart > 15000) { resolve(); } else { setTimeout(check, 50); }
+      })();
+    });
   }
   function frames() {
     return new Promise(function (resolve) { requestAnimationFrame(function () { requestAnimationFrame(resolve); }); });
@@ -392,7 +403,10 @@ export const SCREENSHOT_SCRIPT = `(function () {
         document.activeElement.blur();
       }
       oElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      return loadFonts(oElement).then(frames);
+      return themeApplied().then(function () {
+        try { sap.ui.getCore().applyChanges(); } catch (e) { /* no UI5 */ }
+        return loadFonts(oElement);
+      }).then(frames);
     }).then(function () {
       var r = oElement.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) { throw new Error('the element has no size'); }
@@ -424,16 +438,122 @@ export const SCREENSHOT_SCRIPT = `(function () {
       });
     });
   }
+  // viewports: the page one (default or device) until a test changes it with assert.viewport
+  var bViewportChanged = false;
+  function request(sType, oData) {
+    var sId = String(nextId++);
+    oData.id = sId;
+    return new Promise(function (resolve) {
+      pending[sId] = resolve;
+      window.${REPORT_BINDING}(JSON.stringify({ type: sType, data: oData }));
+    });
+  }
+  function checkSizes() {
+    try {
+      var ResizeHandler = sap.ui.require('sap/ui/core/ResizeHandler');
+      if (ResizeHandler && ResizeHandler.suspend && ResizeHandler.resume) {
+        // resume runs the size check of every resize listener now (it polls every 200 ms otherwise, and only while
+        // ActivityDetection considers the page active)
+        ResizeHandler.suspend(document.body);
+        ResizeHandler.resume(document.body);
+      }
+    } catch (e) { /* no UI5 */ }
+    try { sap.ui.getCore().applyChanges(); } catch (e) { /* no UI5 */ }
+  }
+  function wait(iMs) { return new Promise(function (resolve) { setTimeout(resolve, iMs); }); }
+  /** the page reacted to a new size: resize event, frames, UI5 resize handlers (twice: they may change sizes) */
+  function settle(pResize) {
+    return pResize.then(frames).then(function () {
+      checkSizes();
+      return frames();
+    }).then(function () {
+      // a whole interval of the UI5 IntervalTrigger (200 ms) for the other periodic checks
+      return wait(250);
+    }).then(function () {
+      checkSizes();
+      return frames();
+    });
+  }
+  function changeViewport(oData) {
+    var bResized = false;
+    var fnResized;
+    var pResize = new Promise(function (resolve) { fnResized = resolve; });
+    var onResize = function () { bResized = true; fnResized(); };
+    window.addEventListener('resize', onResize);
+    return request('viewport', oData).then(function (oResult) {
+      if (!oResult.ok) {
+        window.removeEventListener('resize', onResize);
+        return oResult;
+      }
+      bViewportChanged = !oResult.isDefault;
+      var pWait = oResult.changed && !bResized ? Promise.race([pResize, wait(2000)]) : Promise.resolve();
+      return settle(pWait).then(function () {
+        window.removeEventListener('resize', onResize);
+        return oResult;
+      });
+    });
+  }
+  function viewport(vViewport) {
+    var assert = this;
+    return changeViewport({ viewport: vViewport }).then(function (oResult) {
+      // no assertion when it works (assert.expect counts stay the same)
+      if (!oResult.ok) {
+        assert.pushResult({ result: false, actual: vViewport, expected: 'a viewport', message: oResult.message });
+      }
+    });
+  }
+  function restoreViewport() {
+    return bViewportChanged ? changeViewport({ reset: true }) : Promise.resolve();
+  }
+  /** every test starts with the page viewport: restored after a test that changed it (and before the next one) */
+  function wrapTest(fnOriginal) {
+    if (typeof fnOriginal !== 'function' || fnOriginal.__ui5tools) { return fnOriginal; }
+    // same arity as the original: the sinon-qunit bridge of UI5 detects QUnit 2 by QUnit.test.length === 2
+    var fnWrapped = function (sTestName, fnTestCallback) {
+      var aArgs = Array.prototype.slice.call(arguments);
+      for (var i = 1; i < aArgs.length; i++) {
+        if (typeof aArgs[i] === 'function') {
+          var fnCallback = aArgs[i];
+          aArgs[i] = function () {
+            var oThis = this;
+            var aCallArgs = arguments;
+            var run = function () {
+              var vResult = fnCallback.apply(oThis, aCallArgs);
+              if (vResult && typeof vResult.then === 'function') {
+                return vResult.then(function (v) {
+                  return restoreViewport().then(function () { return v; });
+                }, function (oError) {
+                  return restoreViewport().then(function () { throw oError; });
+                });
+              }
+              return vResult;
+            };
+            return bViewportChanged ? restoreViewport().then(run) : run();
+          };
+          break;
+        }
+      }
+      return fnOriginal.apply(this, aArgs);
+    };
+    Object.keys(fnOriginal).forEach(function (sKey) { fnWrapped[sKey] = fnOriginal[sKey]; });
+    fnWrapped.__ui5tools = true;
+    return fnWrapped;
+  }
   window.__ui5toolsInstallScreenshot = function (QUnit) {
     if (QUnit && QUnit.assert && !QUnit.assert.screenshot) {
       QUnit.assert.screenshot = screenshot;
+      QUnit.assert.viewport = viewport;
+    }
+    if (QUnit && !QUnit.__ui5toolsTests) {
+      QUnit.__ui5toolsTests = true;
+      ['test', 'only', 'todo'].forEach(function (sName) { QUnit[sName] = wrapTest(QUnit[sName]); });
     }
   };
 })();`;
 
 /** Types of assert.screenshot for the TypeScript projects (test/ui5-tools.d.ts, a global script) */
-export const SCREENSHOT_TYPES = `// Generated by ui5-tools ("Tests > Add tests"): types of assert.screenshot, the visual regression of the UI5 tests
-// run by ui5-tools. Global script (no imports): it extends the Assert interface of QUnit.
+export const SCREENSHOT_TYPES = `// Generated by ui5-tools ("Tests > Add tests"): types of assert.screenshot (visual regression) and assert.viewport
+// of the UI5 tests run by ui5-tools. Global script (no imports): it extends the Assert interface of QUnit.
 
 interface UI5ToolsScreenshotOptions {
   /** maximum ratio (0-1) of different pixels, anti-aliasing excluded (default ui5-tools.test.screenshotThreshold) */
@@ -449,6 +569,15 @@ interface UI5ToolsScreenshotOptions {
 }
 
 interface Assert {
+  /**
+   * Resizes the page (size only: sap.ui.Device keeps the system and touch support detected when UI5 started) and
+   * resolves when the page and the UI5 resize handlers reacted. The next test starts again with the page viewport.
+   * Screenshots taken with another viewport get it in their baseline name (name@phone, name@800x600).
+   *
+   * @param viewport preset of ui5-tools.test.viewports (desktop, tablet, phone...) or a size in CSS pixels
+   */
+  viewport(viewport: string | { width: number; height: number }): Promise<void>;
+
   /**
    * Compares the element with its baseline test/screenshots/<name>.png (pixels) and .json (boxes and computed
    * styles). A missing baseline is created (the assertion passes). Await it inside the test (async hooks are not
@@ -597,7 +726,14 @@ export async function handleScreenshot(
 ) {
   const { ui5Project, update } = oContext;
   const oOptions = oRequest.options ?? {};
-  const sName = String(oRequest.name ?? '');
+  const sGivenName = String(oRequest.name ?? '');
+  // device of the page and viewport set by the test (when not the page one) in the name: name@phone@1024x768
+  const sSuffix = `${oContext.device ? `@${oContext.device}` : ''}${
+    oContext.viewport.width !== oContext.page.width || oContext.viewport.height !== oContext.page.height
+      ? `@${oContext.viewport.label}`
+      : ''
+  }`;
+  const sName = `${sGivenName}${sSuffix}`;
   const fsBaseline = path.join(getBaselineFolder(ui5Project), ...sName.split('/'));
   const fsActual = path.join(getActualFolder(ui5Project), ...sName.split('/'));
   const oResult: ScreenshotResult = {
@@ -619,13 +755,13 @@ export async function handleScreenshot(
     await oBrowser
       .send(
         'Runtime.evaluate',
-        { expression: `window.__ui5toolsScreenshotResult(${JSON.stringify(oRequest.id)}, ${JSON.stringify(oAnswer)})` },
+        { expression: `window.__ui5toolsAnswer(${JSON.stringify(oRequest.id)}, ${JSON.stringify(oAnswer)})` },
         sessionId
       )
       .catch(() => undefined);
   };
 
-  if (!NAME_PATTERN.test(sName)) {
+  if (!NAME_PATTERN.test(sGivenName)) {
     await answer(false, `screenshot "${sName}": invalid name (letters, digits, . _ - and / for subfolders)`);
     return;
   }
@@ -665,7 +801,7 @@ export async function handleScreenshot(
       size: { width, height },
       platform: process.platform,
       browser: oContext.browserVersion,
-      viewport: getViewport(),
+      viewport: { width: oContext.viewport.width, height: oContext.viewport.height },
       nodes: oRequest.layout,
     };
     const bHasBaseline = fs.existsSync(`${fsBaseline}.png`);

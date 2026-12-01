@@ -663,6 +663,40 @@
           "pattern": "^\\d+x\\d+$",
           "description": "Viewport of the test pages (CSS pixels, device scale factor 1), e.g. 1280x1024. Changing it changes the screenshots: update the baselines"
         },
+        "ui5-tools.test.viewports": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "width",
+              "height"
+            ],
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 100
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 100
+              },
+              "mobile": {
+                "type": "boolean",
+                "description": "Mobile emulation (devices of the test suite)"
+              },
+              "touch": {
+                "type": "boolean",
+                "description": "Touch emulation (devices of the test suite)"
+              },
+              "userAgent": {
+                "type": "string",
+                "description": "User agent (devices of the test suite); {chromeVersion} is replaced with the browser version"
+              }
+            }
+          },
+          "markdownDescription": "Viewport and device presets of the tests, added to the built-in `desktop` (1280x1024), `tablet` (1024x768, Android tablet, touch) and `phone` (375x667, Android phone, mobile and touch). Used by `assert.viewport('<name>')` (size only) and by `ui5tools: { devices: ['<name>'] }` in a test of `testsuite.qunit` (user agent, mobile and touch too, so `sap.ui.Device` detects that device). Example: `{ \"wide\": { \"width\": 1920, \"height\": 1080 } }`"
+        },
         "ui5-tools.test.screenshotThreshold": {
           "type": "number",
           "default": 0.0001,

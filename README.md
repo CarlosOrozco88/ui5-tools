@@ -106,8 +106,8 @@ QUnit/OPA tests of the UI5 projects, run headless from VS Code, visible to devel
 - `testsuite.qunit.html/.ts` (configuration shared by every test page: UI5 theme, language, theme roots from the project `index.html`, libraries of the manifest and of the router class, loader paths of the project and of the workspace projects it depends on), `Test.qunit.html`
 - `unit/` (a first unit test) and, for apps and components, `integration/` (an OPA5 journey that starts the component and checks its root view, with its page object)
 - `mockServer`: the UI5 MockServer for the OData services chosen among the ones configured with *OData > Add services* (metadata from `metadata.xml`, data generated or from `mockdata/<EntitySet>.json`)
-- `ui5-tools.d.ts` (TypeScript): types of `assert.screenshot`
-- existing files are never overwritten, so it can be run again to add the files a newer version creates; TypeScript projects get a warning when `@types/qunit` is missing or `tsconfig.json` does not map the project namespace to its folder
+- `ui5-tools.d.ts` (TypeScript): types of `assert.screenshot` and `assert.viewport`
+- existing files are never overwritten (except `ui5-tools.d.ts` while it is not edited, kept up to date), so it can be run again to add the files a newer version creates; TypeScript projects get a warning when `@types/qunit` is missing or `tsconfig.json` does not map the project namespace to its folder
 
 With the server started, the suite also runs in any browser at `<project>/test-resources/<namespace path>/testsuite.qunit.html` (linked in the home page, List tab).
 
@@ -116,7 +116,7 @@ With the server started, the suite also runs in any browser at `<project>/test-r
 - Failures point to the TypeScript source line (source maps of the on-the-fly transpiling)
 - The result of a page is the QUnit result, as in the browser. Uncaught errors and promise rejections of the app are kept as warnings, with their reason and location (or the frames of the framework code they come from)
 - A page that does not finish in `ui5-tools.test.timeout` seconds is a timeout; *Stop* (Testing panel, notification) always ends a run, also when the browser hangs or dies
-- Test pages use a fixed viewport (`ui5-tools.test.viewport`, device scale factor 1) and the same rendering flags on every machine
+- Test pages use a fixed viewport (`ui5-tools.test.viewport`, device scale factor 1) and the same rendering flags on every machine. See *Viewports and devices* to test other sizes and devices
 
 **Testing panel** (VS Code Testing view, "UI5 tests"): project › test page › QUnit module › test, discovered from the test suite and the test files (`QUnit.module`, `QUnit.test`, `opaTest`) without running them, each test linked to its line (▶ in the editor gutter).
 
@@ -145,6 +145,13 @@ With the server started, the suite also runs in any browser at `<project>/test-r
 - Accepting visual changes is a decision of a person: `UI5 Tools: Tests > Update screenshots` (also in the context menu of a project), *Run and update screenshots* in the Testing panel or `--update-screenshots` in the AI agents script replace the baselines that differ. The Claude Code hook never does it
 - Use it inside the tests, not in `beforeEach`/`afterEach`: the QUnit of UI5 1.71 does not wait for async hooks
 - The baselines are excluded from the build
+
+**Viewports and devices**: presets `desktop` (1280×1024), `tablet` (1024×768, Android tablet user agent, touch) and `phone` (375×667, Android phone user agent, mobile and touch), plus the ones of `ui5-tools.test.viewports`.
+
+- Inside a test, `await assert.viewport('phone')` or `await assert.viewport({ width: 800, height: 600 })` resizes the page and resolves when it has adapted: resize event, animation frames, the UI5 resize handlers checked at once (`ResizeHandler` polls every 200 ms in UI5 1.71, and only while the page is active) and `applyChanges`. It changes the size only: `sap.ui.Device.system` and `Device.support.touch` keep the values detected when UI5 started (use devices for that). Responsive layouts, container queries (`sap.ui.layout.Grid` with `containerQuery`), `Device.resize` and media queries follow the new size
+- Every test starts with the page viewport: after a test that changed it (and, as a safety net, before the next test) the runner restores it, so a test does not affect the following ones. It is done around the test callbacks, not in `beforeEach`/`afterEach` (the QUnit of UI5 1.71 does not wait for async hooks)
+- Screenshots taken with another viewport get it in their baseline name: `EtPar/full@phone.png`, `EtPar/full@800x600.png`
+- Per page, in a test of `testsuite.qunit.ts`: `"unit/unitTests": { title: "...", ui5tools: { devices: ["desktop", "phone"] } }` runs the page once per device. User agent, mobile mode, touch and viewport are set before the page loads (mobile devices also get the `width=device-width` meta viewport UI5 apps get from `sap.m.App`), so `sap.ui.Device.system.phone`/`tablet` and `Device.support.touch` are the ones of the device. Results are separated by device (`unit/unitTests [phone]`) in the results files, JUnit and the Testing panel, and screenshots get the device in their name (`name@phone`)
 
 **AI agents** (`UI5 Tools: Tests > Configure AI agents`) adds to the repository:
 
@@ -253,6 +260,7 @@ Run the command again after updating the extension to refresh them. The script u
 - `ui5-tools.test.parallel`: test pages run in parallel | default: `4`
 - `ui5-tools.test.timeout`: seconds a test page can take before it is reported as a timeout | default: `120`
 - `ui5-tools.test.viewport`: viewport of the test pages (CSS pixels, device scale factor 1); changing it changes the screenshots | default: `1280x1024`
+- `ui5-tools.test.viewports`: viewport and device presets added to `desktop`, `tablet` and `phone` (`{ "wide": { "width": 1920, "height": 1080 } }`; devices may also set `mobile`, `touch` and `userAgent`) | default: `{}`
 - `ui5-tools.test.screenshotThreshold`: `assert.screenshot` maximum ratio (0-1) of different pixels, anti-aliasing excluded | default: `0.0001`
 
 #### Importer Settings

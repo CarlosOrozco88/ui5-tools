@@ -248,6 +248,11 @@ headless browser (VS Code must be open with this workspace).
   layout changes and the images: open \`.ui5-tools/screenshots/<project>/<name>.png\` (actual) and \`.diff.png\` to
   review them. Never update the baselines (\`--update-screenshots\`, "Tests > Update screenshots") or edit
   \`test/screenshots\` to make a test pass: if the visual change is intended, ask the user to accept it.
+- Viewports: tests run in a fixed 1280x1024 viewport. \`await assert.viewport('phone' | 'tablet' | { width, height })\`
+  inside a test resizes the page (responsive layouts, container queries); the next test starts again with the default
+  viewport, and screenshots get the viewport in their name (\`name@phone\`). It does not change \`sap.ui.Device.system\`
+  or \`Device.support.touch\`: for that, a test of \`testsuite.qunit\` with \`ui5tools: { devices: ['desktop', 'phone'] }\`
+  runs once per device (results as \`unit/unitTests [phone]\`, screenshots \`name@phone\`).
 ${
   bHook
     ? `- A Claude Code Stop hook runs the tests of the projects with uncommitted changes when you finish; if they fail you
