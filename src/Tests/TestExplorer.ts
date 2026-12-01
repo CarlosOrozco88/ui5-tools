@@ -590,8 +590,21 @@ const TestExplorer = {
       const sWhere = oLocation
         ? ` (${path.relative(Utils.getWorkspaceRootPath(), oLocation.file).split(path.sep).join('/')}:${oLocation.line})`
         : '';
+      // not in a workspace file (framework or library code): the frames it has, if any
+      const aFrames = oLocation
+        ? []
+        : (oWarning.stack ?? '')
+            .split('\n')
+            .filter((l) => /^\s*at\s/.test(l))
+            .slice(0, 6)
+            .map((l) => `    ${l.trim().replace(/https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/g, '')}\r\n`);
+      const sFrames = oLocation
+        ? ''
+        : aFrames.length
+          ? aFrames.join('')
+          : '    (no stack: run Debug with "Uncaught Exceptions" checked in Breakpoints to stop where it happens)\r\n';
       oRun.appendOutput(
-        `⚠ ${sProject} › ${oPage.name}: ${oWarning.message}${sWhere}\r\n`,
+        `⚠ ${sProject} › ${oPage.name}: ${oWarning.message}${sWhere}\r\n${sFrames}`,
         oLocation ? new Location(Uri.file(oLocation.file), new Position(Math.max(oLocation.line - 1, 0), 0)) : undefined
       );
     }
