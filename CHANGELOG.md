@@ -28,6 +28,8 @@
 - Warning when the CDN of the configured UI5 version is not available
 - The browser is opened with the VS Code API, so it also works in remote sessions
 - Removed several dependencies replaced by Node.js/VS Code APIs (`open`, `livereload`, `portfinder`, `http-terminator`, `express-timeout-handler`, `dotenv`, `openui5-preload`, `chokidar`...)
+- Default UI5 version (`ui5-tools.ui5Version`) 1.71.82
+- Updated sandbox.js files
 - Dependencies upgrade
 
 ## 3.2.6 (29/09/2026)
