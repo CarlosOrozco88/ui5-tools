@@ -1,3 +1,9 @@
+## 4.1.0 (unreleased)
+
+- **New feature**: QUnit/OPA tests run in the development server. The resources proxies (CDN, Gateway, Runtime) also serve `test-resources`, used by the QUnit test runner of `qunit-redirect.js`; test pages in TypeScript are transpiled on the fly and live reloaded; the ui5-tools home page (List tab) links the test suite (`test/testsuite.qunit.html`) of each project
+- CDN resources proxy uses the current SAP domains (`ui5.sap.com`, `sdk.openui5.org`) instead of `*.hana.ondemand.com`, which redirect some files (e.g. the QUnit test runner) to them
+- Fixed live-transpiled TypeScript not being served when the URL has query parameters (e.g. `Component.js?v=1`)
+
 ## 4.0.0 (01/12/2026)
 
 - **Breaking**: requires VS Code 1.110 or newer

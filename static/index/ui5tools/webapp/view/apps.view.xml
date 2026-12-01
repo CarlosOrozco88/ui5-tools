@@ -157,6 +157,9 @@
                             <Column>
                                 <Label text="Dist Folder" />
                             </Column>
+                            <Column>
+                                <Label text="Tests" />
+                            </Column>
                         </columns>
                         <items>
                             <ColumnListItem
@@ -174,6 +177,11 @@
                                 <Text
                                     text="{parts:['ui5tools>fsPathDist','ui5tools>fsPathBase'],formatter:'.pathFolder'}"
                                     tooltip="{ui5tools>fsPathDist}" />
+                                <Link
+                                    text="Test suite"
+                                    href="{ui5tools>testsuite}"
+                                    target="_blank"
+                                    visible="{= !!${ui5tools>testsuite}}" />
                             </ColumnListItem>
                         </items>
                     </Table>

@@ -441,6 +441,20 @@ export default class Ui5Project {
     return sFsFilePath.indexOf(this.fsPathWorking) === 0;
   }
 
+  /**
+   * Server URL of the QUnit test suite of the project (test/testsuite.qunit.html in the working folder), if any
+   */
+  async getTestSuiteUrl(): Promise<string | undefined> {
+    const sRelativePath = 'test/testsuite.qunit.html';
+    try {
+      await workspace.fs.stat(Uri.file(path.join(this.fsPathWorking, sRelativePath)));
+    } catch (oError) {
+      return undefined;
+    }
+    const sBase = this.serverPath.endsWith('/') ? this.serverPath : `${this.serverPath}/`;
+    return `${sBase}${sRelativePath}`;
+  }
+
   toJSON() {
     return {
       manifest: this.manifest,

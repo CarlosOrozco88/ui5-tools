@@ -12,7 +12,8 @@ export function liveTranspileTypescript(ui5Project: Ui5Project) {
   const TranspileTypescriptCache: Map<string, { mtime: number; code: string }> = new Map();
 
   return async function ui5ProjectLiveTranspileTypescript(req: Request, res: Response, next: NextFunction) {
-    const sInnerPath = req.originalUrl;
+    // without the query string (e.g. Component.js?v=1)
+    const sInnerPath = req.path;
 
     const bServeProduction = Server.isStartedProduction();
     const bTranspile = sInnerPath.endsWith('.js') && !sInnerPath.endsWith('-preload.js');

@@ -39,6 +39,7 @@ UI5TOOLS_ODATA_PASSWORD_N=
 - **Live reload browser**, css and images hot reload
 - **Typescript** support (ESM)
 - **Built in localhost home** page server, with apps launchpad, readme.md, docs (md files), links, server info...
+- **QUnit/OPA tests**: test pages (e.g. `webapp/test/testsuite.qunit.html`, written in TypeScript or JavaScript) run in the development server; `test-resources` (QUnit test runner used by `qunit-redirect.js`) come from the configured resources proxy, test pages are live reloaded, and the home page links the test suite of each project
 - **Built in launchpad** for resources: Gateway, CDN SAPUI5 and Runtime. Configurable with file `fioriSandboxConfig.json`
 - Server uses **folder hierarchy**. For product apps and Z apps, is possible to emulate gateway bsp paths
 - Start server in **development mode** `alt+s alt+s` or **production mode** `alt+s alt+p` (launches `appFolder/libraryFolder` or `distFolder` folder of each project)

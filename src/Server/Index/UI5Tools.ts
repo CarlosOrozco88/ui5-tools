@@ -100,9 +100,11 @@ export default {
 
   async getUi5ToolsFile({ isLaunchpadMounted }: ServerOptions) {
     const ui5Projects = await Finder.getAllUI5ProjectsArray();
-    const ui5ProjectsSorted = ui5Projects.sort((p1, p2) => {
-      return p1.folderName.localeCompare(p2.folderName);
-    });
+    const ui5ProjectsSorted = await Promise.all(
+      ui5Projects
+        .sort((p1, p2) => p1.folderName.localeCompare(p2.folderName))
+        .map(async (ui5Project) => ({ ...ui5Project.toJSON(), testsuite: await ui5Project.getTestSuiteUrl() }))
+    );
     const ui5toolsData: Ui5ToolsData = {
       ...Ui5.getOptionsVersion(),
       readme: '',

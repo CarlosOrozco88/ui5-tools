@@ -189,6 +189,12 @@ export interface Ui5ToolsConfiguration {
   };
 }
 
+/** Project data sent to the ui5-tools index page */
+export type Ui5ProjectInfo = ReturnType<Ui5Project['toJSON']> & {
+  /** server URL of test/testsuite.qunit.html, if the project has one */
+  testsuite?: string;
+};
+
 export interface Ui5ToolsData {
   readme: string;
   about: string;
@@ -198,11 +204,11 @@ export interface Ui5ToolsData {
   contributors: Array<any>;
   docs: { aTree: Array<any>; oHashes: Record<string, any> };
   ui5Projects: {
-    all: Array<Ui5Project>;
-    application: Array<Ui5Project>;
-    component: Array<Ui5Project>;
-    library: Array<Ui5Project>;
-    card: Array<Ui5Project>;
+    all: Array<Ui5ProjectInfo>;
+    application: Array<Ui5ProjectInfo>;
+    component: Array<Ui5ProjectInfo>;
+    library: Array<Ui5ProjectInfo>;
+    card: Array<Ui5ProjectInfo>;
   };
   config: WorkspaceConfiguration;
   compatVersion: string;
