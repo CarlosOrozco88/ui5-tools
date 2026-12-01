@@ -1,0 +1,451 @@
+import path from 'path';
+import vm from 'vm';
+import { CancellationToken, ProgressLocation, StatusBarAlignment, StatusBarItem, Uri, window, workspace } from 'vscode';
+
+import Finder from '../Project/Finder';
+import Ui5Project from '../Project/Ui5Project';
+import Typescript from '../Project/BuildSteps/Typescript';
+import Server from '../Server/Server';
+import Config from '../Utils/ConfigVscode';
+import Log from '../Utils/LogVscode';
+import Utils from '../Utils/ExtensionVscode';
+import { Level } from '../Types/Types';
+import { HeadlessBrowser } from './Browser';
+import { REPORT_BINDING, REPORTER_SCRIPT } from './Reporter';
+import { mapStack } from './StackMapper';
+import {
+  AssertionFailure,
+  ProjectTestResult,
+  readResults,
+  saveResults,
+  TestCaseResult,
+  TestPageResult,
+  TestResultsFile,
+  totalsOf,
+} from './Results';
+
+/** A test of the UI5 Test Starter suite (testsuite.qunit) of a project */
+export interface SuiteTest {
+  name: string;
+  title?: string;
+  /** page URL relative to the project root (as the Test Starter resolves it) */
+  page: string;
+}
+
+export interface RunOptions {
+  /** only these tests of the suite (names) */
+  tests?: string[];
+  /** QUnit filter (module and/or test name), e.g. "Component: The component class can be loaded" */
+  filter?: string;
+  token?: CancellationToken;
+  /** called with every finished page (Testing panel) */
+  onPage?: (project: Ui5Project, page: TestPageResult) => void;
+}
+
+const DEFAULT_PAGE = 'resources/sap/ui/test/starter/Test.qunit.html?testsuite={suite}&test={name}';
+
+function log(sText: string, sLevel?: Level) {
+  return Log.general(`Tests: ${sText}`, sLevel);
+}
+
+async function exists(fsPath: string) {
+  try {
+    await workspace.fs.stat(Uri.file(fsPath));
+    return true;
+  } catch (oError) {
+    return false;
+  }
+}
+
+let statusBarItem: StatusBarItem | undefined;
+let lastResults: TestResultsFile | undefined;
+/** runs in progress, by project (never two runs of the same project at once) */
+const running: Map<Ui5Project, Promise<ProjectTestResult | undefined>> = new Map();
+
+const TestRunner = {
+  /** testsuite.qunit file of a project (TypeScript or JavaScript), if it has tests */
+  async getSuiteFile(ui5Project: Ui5Project): Promise<string | undefined> {
+    for (const sExt of ['ts', 'js']) {
+      const fsPath = path.join(ui5Project.fsPathWorking, 'test', `testsuite.qunit.${sExt}`);
+      if (await exists(fsPath)) {
+        return fsPath;
+      }
+    }
+    return undefined;
+  },
+
+  async getTestProjects(): Promise<Ui5Project[]> {
+    const aProjects: Ui5Project[] = [];
+    for (const ui5Project of await Finder.getAllUI5ProjectsArray()) {
+      if (await TestRunner.getSuiteFile(ui5Project)) {
+        aProjects.push(ui5Project);
+      }
+    }
+    return aProjects;
+  },
+
+  /**
+   * Tests of the suite: the testsuite.qunit module is evaluated with a stub of sap.ui.define (the configuration is
+   * a plain object), as the Test Starter would
+   */
+  async readSuite(ui5Project: Ui5Project): Promise<SuiteTest[]> {
+    const fsSuite = await TestRunner.getSuiteFile(ui5Project);
+    if (!fsSuite) {
+      return [];
+    }
+    let sCode: string;
+    if (fsSuite.endsWith('.ts')) {
+      sCode = (await Typescript.transpileUri(Uri.file(fsSuite)))?.code ?? '';
+    } else {
+      sCode = Buffer.from(await workspace.fs.readFile(Uri.file(fsSuite))).toString();
+    }
+    let oConfig: any;
+    const define = (vDeps: unknown, vFactory?: unknown) => {
+      const fnFactory = typeof vDeps === 'function' ? vDeps : vFactory;
+      oConfig = typeof fnFactory === 'function' ? fnFactory() : fnFactory;
+    };
+    vm.runInNewContext(sCode, { sap: { ui: { define } } }, { timeout: 2000 });
+    oConfig = oConfig?.default ?? oConfig;
+    const sSuite = `test-resources/${ui5Project.namespace.split('.').join('/')}/testsuite.qunit`;
+    const sDefaultPage = oConfig?.defaults?.page ?? DEFAULT_PAGE;
+    return Object.entries<any>(oConfig?.tests ?? {})
+      .filter(([, oTest]) => !oTest?.skip)
+      .map(([name, oTest]) => ({
+        name,
+        title: oTest?.title,
+        page: String(oTest?.page ?? sDefaultPage)
+          .replace(/^ui5:\/\//, '')
+          .replace('{suite}', sSuite)
+          .replace('{name}', name),
+      }));
+  },
+
+  /** Development server origin, starting the server when it is stopped */
+  async ensureServer(): Promise<{ origin: string; production: boolean }> {
+    if (!Server.isStarted()) {
+      log('starting the development server');
+      await Server.startDevelopment();
+      for (let i = 0; i < 300 && !Server.isStarted(); i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      if (!Server.isStarted()) {
+        throw new Error('The development server did not start');
+      }
+    }
+    const oOptions = Server.getServerOptions();
+    return {
+      origin: `${oOptions?.protocol ?? 'http'}://localhost:${oOptions?.port}`,
+      production: Server.isStartedProduction(),
+    };
+  },
+
+  /**
+   * Runs the tests of the projects in one headless browser and saves the results (.ui5-tools/test-results.*)
+   */
+  async run(aProjects: Ui5Project[], oOptions: RunOptions = {}): Promise<ProjectTestResult[]> {
+    const { origin, production } = await TestRunner.ensureServer();
+    const oBrowser = await new HeadlessBrowser().launch();
+    const iParallel = Math.max(1, Number(Config.property('parallel', 'test') ?? 4));
+    const iTimeout = Math.max(10, Number(Config.property('timeout', 'test') ?? 120)) * 1000;
+    const aResults: ProjectTestResult[] = [];
+    const cancel = oOptions.token?.onCancellationRequested(() => oBrowser.close());
+    try {
+      for (const ui5Project of aProjects) {
+        const tStart = Date.now();
+        let aTests = await TestRunner.readSuite(ui5Project);
+        if (oOptions.tests) {
+          aTests = aTests.filter((t) => oOptions.tests?.includes(t.name));
+        }
+        const sBase = ui5Project.serverPath.endsWith('/') ? ui5Project.serverPath : `${ui5Project.serverPath}/`;
+        const aPages: TestPageResult[] = new Array(aTests.length);
+        let iNext = 0;
+        const worker = async () => {
+          while (iNext < aTests.length && !oOptions.token?.isCancellationRequested) {
+            const iIndex = iNext++;
+            const oTest = aTests[iIndex];
+            let sUrl = `${origin}${sBase}${oTest.page}`;
+            if (oOptions.filter) {
+              sUrl += `${sUrl.includes('?') ? '&' : '?'}filter=${encodeURIComponent(oOptions.filter)}`;
+            }
+            const oPage = await TestRunner.runPage(oBrowser, oTest.name, sUrl, iTimeout, origin, production);
+            aPages[iIndex] = oPage;
+            oOptions.onPage?.(ui5Project, oPage);
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(iParallel, aTests.length) }, worker));
+        const pages = aPages.filter(Boolean);
+        const totals = totalsOf(pages);
+        const oResult: ProjectTestResult = {
+          project: ui5Project.folderName,
+          namespace: ui5Project.namespace,
+          folder: path.relative(Utils.getWorkspaceRootPath(), ui5Project.fsPathBase).split(path.sep).join('/'),
+          finishedAt: new Date().toISOString(),
+          duration: Date.now() - tStart,
+          status: totals.failed || pages.some((p) => p.status !== 'passed') ? 'failed' : 'passed',
+          totals,
+          pages,
+        };
+        aResults.push(oResult);
+        TestRunner.logResult(oResult);
+      }
+    } finally {
+      cancel?.dispose();
+      await oBrowser.close();
+    }
+    if (!oOptions.token?.isCancellationRequested && !oOptions.filter && !oOptions.tests && aResults.length) {
+      // only complete runs are the project status (a single test or page does not replace it)
+      lastResults = await saveResults(aResults);
+      TestRunner.updateStatusBar();
+    }
+    return aResults;
+  },
+
+  /** Opens a test page in a new tab, collects the QUnit events until done, a timeout or a crash */
+  async runPage(
+    oBrowser: HeadlessBrowser,
+    sName: string,
+    sUrl: string,
+    iTimeout: number,
+    sOrigin: string,
+    bProduction: boolean
+  ): Promise<TestPageResult> {
+    const tStart = Date.now();
+    const tests: TestCaseResult[] = [];
+    const errors: AssertionFailure[] = [];
+    // uncaught errors/rejections: failures only when QUnit did not finish or ran no tests
+    const uncaught: AssertionFailure[] = [];
+    const warnings: AssertionFailure[] = [];
+    const aMappings: Promise<void>[] = [];
+    let bDone = false;
+    const { targetId, sessionId } = await oBrowser.newPage();
+    let fnFinish: () => void = () => undefined;
+    const pFinished = new Promise<void>((resolve) => (fnFinish = resolve));
+
+    const toFailure = async (oFailure: { message: string; actual?: string; expected?: string; source?: string }) => {
+      let sMessage = oFailure.message ?? '';
+      let sSource = oFailure.source ?? '';
+      // QUnit "Died on test #1 <stack>: <message>": the message alone, the stack as source
+      const aDied = sMessage.match(/^(Died on test #\d+)\s+([\s\S]*):\s([^\n]*)$/);
+      if (aDied) {
+        sMessage = `${aDied[1]}: ${aDied[3]}`;
+        sSource = sSource || aDied[2];
+      }
+      const { stack, location } = await mapStack(sSource, sOrigin, bProduction);
+      return { message: sMessage, actual: oFailure.actual, expected: oFailure.expected, stack, location };
+    };
+
+    const offBinding = oBrowser.on('Runtime.bindingCalled', (oParams, sEventSession) => {
+      if (sEventSession !== sessionId || oParams.name !== REPORT_BINDING) {
+        return;
+      }
+      const { type, data } = JSON.parse(oParams.payload);
+      if (type === 'testDone') {
+        aMappings.push(
+          Promise.all((data.assertions ?? []).map(toFailure)).then((failures) => {
+            tests.push({
+              module: data.module ?? '',
+              name: data.name,
+              status: data.skipped ? 'skipped' : data.todo ? 'todo' : data.failed ? 'failed' : 'passed',
+              duration: data.runtime ?? 0,
+              failures,
+            });
+          })
+        );
+      } else if (type === 'error') {
+        aMappings.push(
+          toFailure({ message: data.message, source: data.stack || data.source }).then((oFailure) => {
+            uncaught.push(oFailure);
+          })
+        );
+      } else if (type === 'done') {
+        bDone = true;
+        fnFinish();
+      }
+    });
+    const offException = oBrowser.on('Runtime.exceptionThrown', (oParams, sEventSession) => {
+      if (sEventSession !== sessionId) {
+        return;
+      }
+      const oDetails = oParams.exceptionDetails ?? {};
+      const sMessage = oDetails.exception?.description ?? oDetails.text ?? 'Uncaught error';
+      aMappings.push(
+        toFailure({ message: String(sMessage).split('\n')[0], source: String(sMessage) }).then((oFailure) => {
+          uncaught.push(oFailure);
+        })
+      );
+    });
+    const offCrash = oBrowser.on('Inspector.targetCrashed', (_oParams, sEventSession) => {
+      if (sEventSession === sessionId) {
+        errors.push({ message: 'The page crashed' });
+        fnFinish();
+      }
+    });
+
+    let sStatus: TestPageResult['status'];
+    try {
+      await oBrowser.send('Runtime.enable', {}, sessionId);
+      await oBrowser.send('Page.enable', {}, sessionId);
+      await oBrowser.send('Runtime.addBinding', { name: REPORT_BINDING }, sessionId);
+      await oBrowser.send('Page.addScriptToEvaluateOnNewDocument', { source: REPORTER_SCRIPT }, sessionId);
+      await oBrowser.send('Page.navigate', { url: sUrl }, sessionId);
+      await Promise.race([pFinished, new Promise((r) => setTimeout(r, iTimeout))]);
+      if (!bDone && !errors.some((e) => e.message === 'The page crashed')) {
+        errors.push({
+          message: `Timeout: the tests did not finish in ${iTimeout / 1000}s (${tests.length} tests finished)`,
+        });
+      }
+      await Promise.all(aMappings);
+      if (bDone && tests.length) {
+        warnings.push(...uncaught);
+      } else {
+        errors.push(...uncaught);
+      }
+      sStatus = !bDone ? (errors.some((e) => e.message.startsWith('Timeout')) ? 'timeout' : 'error') : 'passed';
+      if (bDone && (tests.some((t) => t.status === 'failed') || errors.length)) {
+        sStatus = 'failed';
+      }
+      if (bDone && !tests.length && !errors.length) {
+        // QUnit finished without tests: usually the test modules failed to load
+        errors.push({ message: 'No tests were run (check that the test modules load)' });
+        sStatus = 'error';
+      }
+    } catch (oError: any) {
+      errors.push({ message: oError.message });
+      sStatus = 'error';
+    } finally {
+      offBinding();
+      offException();
+      offCrash();
+      await oBrowser.closePage(targetId);
+    }
+    return { name: sName, url: sUrl, status: sStatus, duration: Date.now() - tStart, tests, errors, warnings };
+  },
+
+  logResult(oResult: ProjectTestResult) {
+    const { tests, passed, failed } = oResult.totals;
+    log(
+      `${oResult.project}: ${passed}/${tests} passed${failed ? `, ${failed} failed` : ''} (${(oResult.duration / 1000).toFixed(1)}s)`,
+      failed ? Level.ERROR : Level.LOG
+    );
+    for (const oPage of oResult.pages) {
+      oPage.errors.forEach((e) =>
+        log(
+          `  ✗ ${oPage.name}: ${e.message}${e.location ? ` (${path.relative(Utils.getWorkspaceRootPath(), e.location.file)}:${e.location.line})` : ''}`,
+          Level.ERROR
+        )
+      );
+      for (const oTest of oPage.tests.filter((t) => t.status === 'failed')) {
+        for (const oFailure of oTest.failures) {
+          log(
+            `  ✗ ${oPage.name} › ${oTest.module} › ${oTest.name}: ${oFailure.message}${oFailure.location ? ` (${path.relative(Utils.getWorkspaceRootPath(), oFailure.location.file)}:${oFailure.location.line})` : ''}`,
+            Level.ERROR
+          );
+        }
+      }
+    }
+  },
+
+  /** Command: run the tests of a project (clicked folder or picked), or of every project with tests */
+  async runCommand(oResource?: Uri) {
+    const aProjects = await TestRunner.getTestProjects();
+    if (!aProjects.length) {
+      window.showInformationMessage('ui5-tools: no project has tests. Use "Tests > Add tests to project" first.');
+      return;
+    }
+    let aSelected = aProjects;
+    if (oResource) {
+      aSelected = aProjects.filter((p) => p.fsPathBase === oResource.fsPath);
+    } else if (aProjects.length > 1) {
+      const oPicked = await window.showQuickPick(
+        [
+          { label: 'All projects', projects: aProjects },
+          ...aProjects.map((p) => ({ label: p.folderName, description: p.namespace, projects: [p] })),
+        ],
+        { title: 'ui5-tools > Tests > Run', ignoreFocusOut: true }
+      );
+      if (!oPicked) {
+        return;
+      }
+      aSelected = oPicked.projects;
+    }
+    try {
+      const aResults = await window.withProgress(
+        { location: ProgressLocation.Notification, title: 'ui5-tools > Running tests', cancellable: true },
+        (progress, token) =>
+          TestRunner.runExclusive(aSelected, {
+            token,
+            onPage: (ui5Project, oPage) => progress.report({ message: `${ui5Project.folderName} › ${oPage.name}` }),
+          })
+      );
+      const iFailed = aResults.reduce((n, r) => n + r.totals.failed, 0);
+      const iTests = aResults.reduce((n, r) => n + r.totals.tests, 0);
+      const sMessage = `ui5-tools: ${iTests - iFailed}/${iTests} tests passed${iFailed ? `, ${iFailed} failed` : ''}`;
+      if (iFailed) {
+        const sShow = 'Show output';
+        if ((await window.showErrorMessage(sMessage, sShow)) === sShow) {
+          Log.showOutput();
+        }
+      } else {
+        window.showInformationMessage(sMessage);
+      }
+    } catch (oError: any) {
+      log(oError.message, Level.ERROR);
+      window.showErrorMessage(`ui5-tools: ${oError.message}`);
+    }
+  },
+
+  /** Runs the projects, waiting for a run of the same project in progress instead of overlapping it */
+  async runExclusive(aProjects: Ui5Project[], oOptions: RunOptions = {}) {
+    await Promise.all(aProjects.map((p) => running.get(p)).filter(Boolean));
+    const pRun = TestRunner.run(aProjects, oOptions);
+    aProjects.forEach((p) =>
+      running.set(
+        p,
+        pRun.then((r) => r.find((x) => x.project === p.folderName)).catch(() => undefined)
+      )
+    );
+    try {
+      return await pRun;
+    } finally {
+      aProjects.forEach((p) => running.delete(p));
+    }
+  },
+
+  /** Status bar: results of the project of the active editor, otherwise of every project */
+  async initStatusBar(subscriptions: { dispose(): unknown }[]) {
+    statusBarItem = window.createStatusBarItem(StatusBarAlignment.Left, 99);
+    subscriptions.push(
+      statusBarItem,
+      window.onDidChangeActiveTextEditor(() => TestRunner.updateStatusBar())
+    );
+    lastResults = await readResults();
+    TestRunner.updateStatusBar();
+  },
+
+  updateStatusBar() {
+    if (!statusBarItem || !lastResults) {
+      return;
+    }
+    const aAll = Object.values(lastResults.projects);
+    if (!aAll.length) {
+      statusBarItem.hide();
+      return;
+    }
+    const sActive = window.activeTextEditor?.document.uri.fsPath;
+    const oActiveProject = sActive ? Finder.findUi5ProjectForFsPathSync(sActive) : undefined;
+    const oActive = oActiveProject ? lastResults.projects[oActiveProject.folderName] : undefined;
+    const aShown = oActive ? [oActive] : aAll;
+    const iTests = aShown.reduce((n, r) => n + r.totals.tests, 0);
+    const iFailed = aShown.reduce((n, r) => n + r.totals.failed, 0);
+    statusBarItem.text = `$(beaker) ${iTests - iFailed}${iFailed ? ` $(error) ${iFailed}` : ' $(pass)'}`;
+    statusBarItem.tooltip = `UI5 tests${oActive ? ` of ${oActive.project}` : ''}: ${iTests - iFailed}/${iTests} passed${
+      iFailed ? `, ${iFailed} failed` : ''
+    } (${(oActive ?? aAll[0]).finishedAt}). Click to run them.`;
+    statusBarItem.command = oActiveProject
+      ? { title: 'Run tests', command: 'ui5-tools.menu.tests.run', arguments: [Uri.file(oActiveProject.fsPathBase)] }
+      : 'ui5-tools.tests.run';
+    statusBarItem.backgroundColor = undefined;
+    statusBarItem.show();
+  },
+};
+export default TestRunner;

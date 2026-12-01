@@ -180,6 +180,19 @@ const Finder = {
     return oUi5Project;
   },
 
+  /** Project containing a file (the deepest one), from the projects already found */
+  findUi5ProjectForFsPathSync(sFsFilePath: string): Ui5Project | undefined {
+    let oFound: Ui5Project | undefined;
+    for (const ui5Project of ui5Projects.values()) {
+      const sRelative = path.relative(ui5Project.fsPathBase, sFsFilePath);
+      const bInside = sRelative === '' || (!sRelative.startsWith('..') && !path.isAbsolute(sRelative));
+      if (bInside && (!oFound || ui5Project.fsPathBase.length > oFound.fsPathBase.length)) {
+        oFound = ui5Project;
+      }
+    }
+    return oFound;
+  },
+
   async findUi5ProjectForFolderName(folderName: string) {
     const ui5Projects = await Finder.getAllUI5ProjectsArray();
     const oUi5Project = ui5Projects.find((ui5Project) => ui5Project.isFolderName(folderName));

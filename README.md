@@ -96,6 +96,8 @@ UI5TOOLS_IMPORT_PASSWORD=
   - `mockServer`: the UI5 MockServer for the OData services chosen among the ones configured with *OData > Add services* (metadata from `metadata.xml`, data generated or from `mockdata/<EntitySet>.json`)
   - existing files are never overwritten; TypeScript projects get a warning when `@types/qunit` is missing or `tsconfig.json` does not map the project namespace to its folder
 - Run them with the server started at `<project>/test-resources/<namespace path>/testsuite.qunit.html` (linked in the home page)
+- **Run tests** (`UI5 Tools: Tests > Run tests`, also in the context menu of a project folder and in the status bar): runs the pages of the test suite of a project (or of every project) in the installed Chrome/Chromium/Edge, headless (no browser download), several pages in parallel, starting the development server if needed. Failures point to the TypeScript source line (source maps of the on-the-fly transpiling). The result of a page is the QUnit result, as in the browser; uncaught errors of the app are kept as warnings
+- Results of the last complete run of each project in `.ui5-tools/` (ignored by git): `test-results.json`, `test-results.md` (short summary, e.g. for AI agents) and `junit.xml`. The status bar shows the result of the project of the active editor
 
 #### OData metadata and TypeScript types
 
@@ -186,6 +188,12 @@ UI5TOOLS_IMPORT_PASSWORD=
 - `ui5-tools.deployer.autoPrefixBSP`: Auto prefix BSP name in all transport texts while creation | default: `false`
 - `ui5-tools.deployer.rejectUnauthorized`: Reject deployments in servers with misconfigured certificates
 - `ui5-tools.deployer.method`: How projects are deployed: `Auto` (ABAP Repository when the system provides `/UI5/ABAP_REPOSITORY_SRV`, ADT otherwise), `ABAP Repository` (OData service, one zip, SAP_UI 753+) or `ADT` (ADT Team Provider API, file by file, legacy systems) | default: `Auto`
+
+#### Test Settings
+
+- `ui5-tools.test.browserPath`: Chrome, Chromium or Edge executable to run the tests headless | default: the first one installed
+- `ui5-tools.test.parallel`: test pages run in parallel | default: `4`
+- `ui5-tools.test.timeout`: seconds a test page can take before it is reported as a timeout | default: `120`
 
 #### Importer Settings
 

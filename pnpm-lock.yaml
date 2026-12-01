@@ -175,6 +175,9 @@ importers:
       '@babel/preset-typescript':
         specifier: 7.29.16
         version: 7.29.16(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1)
+      '@jridgewell/trace-mapping':
+        specifier: 0.3.31
+        version: 0.3.31
       '@ui5/builder':
         specifier: 4.3.8
         version: 4.3.8

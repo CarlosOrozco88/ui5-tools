@@ -28,6 +28,7 @@ import Finder from './Project/Finder';
 import TsInterfaceGenerator from './Server/TsInterfaceGenerator';
 import ODataServices from './OData/ODataServices';
 import TestScaffold from './Tests/TestScaffold';
+import TestRunner from './Tests/TestRunner';
 import { Level } from './Types/Types';
 
 /** Settings that change how the ui5 projects are detected or their paths */
@@ -162,8 +163,11 @@ export async function activate(context: ExtensionContext): Promise<void> {
   // QUnit/OPA tests
   subscriptions.push(registerCommand('ui5-tools.tests.add', () => TestScaffold.addTests()));
   subscriptions.push(registerCommand('ui5-tools.menu.tests.add', (oResource) => TestScaffold.addTests(oResource)));
+  subscriptions.push(registerCommand('ui5-tools.tests.run', () => TestRunner.runCommand()));
+  subscriptions.push(registerCommand('ui5-tools.menu.tests.run', (oResource) => TestRunner.runCommand(oResource)));
 
   await StatusBar.init(subscriptions);
+  await TestRunner.initStatusBar(subscriptions);
 
   Watcher.start();
 

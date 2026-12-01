@@ -1,0 +1,177 @@
+import { ChildProcess, spawn } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { WebSocket } from 'ws';
+import Config from '../Utils/ConfigVscode';
+
+/**
+ * Installed Chrome/Edge driven through the Chrome DevTools Protocol (CDP) over a WebSocket: no Puppeteer/Playwright
+ * and no browser downloads.
+ */
+
+const CANDIDATES: Record<string, string[]> = {
+  darwin: [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    path.join(os.homedir(), 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
+  ],
+  win32: [
+    path.join(process.env['PROGRAMFILES'] ?? 'C:\\Program Files', 'Google/Chrome/Application/chrome.exe'),
+    path.join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Google/Chrome/Application/chrome.exe'),
+    path.join(process.env['LOCALAPPDATA'] ?? '', 'Google/Chrome/Application/chrome.exe'),
+    path.join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe'),
+    path.join(process.env['PROGRAMFILES'] ?? 'C:\\Program Files', 'Microsoft/Edge/Application/msedge.exe'),
+  ],
+  linux: [
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/usr/bin/microsoft-edge',
+  ],
+};
+
+/** Browser executable: ui5-tools.test.browserPath, otherwise the first installed Chrome/Chromium/Edge */
+export function findBrowser(): string {
+  const sConfigured = String(Config.property('browserPath', 'test') ?? '').trim();
+  if (sConfigured) {
+    if (!fs.existsSync(sConfigured)) {
+      throw new Error(`ui5-tools.test.browserPath not found: ${sConfigured}`);
+    }
+    return sConfigured;
+  }
+  const sFound = (CANDIDATES[process.platform] ?? CANDIDATES.linux).find((p) => p && fs.existsSync(p));
+  if (!sFound) {
+    throw new Error(
+      'Chrome, Chromium or Edge not found. Install one or set its executable in ui5-tools.test.browserPath'
+    );
+  }
+  return sFound;
+}
+
+type EventListener = (params: any, sessionId?: string) => void;
+
+/** Headless browser with a minimal CDP client */
+export class HeadlessBrowser {
+  private process?: ChildProcess;
+  private socket?: WebSocket;
+  private userDataDir = '';
+  private nextId = 1;
+  private pending: Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }> = new Map();
+  private listeners: Map<string, Set<EventListener>> = new Map();
+
+  async launch() {
+    const sExecutable = findBrowser();
+    this.userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui5-tools-chrome-'));
+    const oProcess = spawn(
+      sExecutable,
+      [
+        '--headless=new',
+        '--remote-debugging-port=0',
+        `--user-data-dir=${this.userDataDir}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-extensions',
+        '--disable-background-timer-throttling',
+        '--disable-renderer-backgrounding',
+        '--disable-backgrounding-occluded-windows',
+        // the development server may use a self-signed certificate (only localhost is opened)
+        '--ignore-certificate-errors',
+        'about:blank',
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'] }
+    );
+    this.process = oProcess;
+    const sEndpoint: string = await new Promise((resolve, reject) => {
+      let sOutput = '';
+      const oTimeout = setTimeout(() => reject(new Error(`The browser did not start: ${sOutput.slice(-300)}`)), 30000);
+      oProcess.stderr?.on('data', (chunk: Buffer) => {
+        sOutput += chunk.toString();
+        const aMatch = sOutput.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (aMatch) {
+          clearTimeout(oTimeout);
+          resolve(aMatch[1]);
+        }
+      });
+      oProcess.on('error', (oError) => {
+        clearTimeout(oTimeout);
+        reject(oError);
+      });
+      oProcess.on('exit', (iCode) => {
+        clearTimeout(oTimeout);
+        reject(new Error(`The browser exited (${iCode}): ${sOutput.slice(-300)}`));
+      });
+    });
+    this.socket = new WebSocket(sEndpoint, { perMessageDeflate: false });
+    await new Promise((resolve, reject) => {
+      this.socket?.once('open', resolve);
+      this.socket?.once('error', reject);
+    });
+    this.socket.on('message', (data) => this.onMessage(data.toString()));
+    return this;
+  }
+
+  private onMessage(sData: string) {
+    const oMessage = JSON.parse(sData);
+    if (oMessage.id && this.pending.has(oMessage.id)) {
+      const { resolve, reject } = this.pending.get(oMessage.id)!;
+      this.pending.delete(oMessage.id);
+      if (oMessage.error) {
+        reject(new Error(oMessage.error.message));
+      } else {
+        resolve(oMessage.result);
+      }
+      return;
+    }
+    this.listeners.get(oMessage.method)?.forEach((fn) => fn(oMessage.params, oMessage.sessionId));
+  }
+
+  send(method: string, params: object = {}, sessionId?: string): Promise<any> {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.socket?.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  }
+
+  on(method: string, fnListener: EventListener) {
+    if (!this.listeners.has(method)) {
+      this.listeners.set(method, new Set());
+    }
+    this.listeners.get(method)!.add(fnListener);
+    return () => this.listeners.get(method)?.delete(fnListener);
+  }
+
+  /** New tab with its own session; returns its sessionId and targetId */
+  async newPage() {
+    const { targetId } = await this.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
+    return { targetId: targetId as string, sessionId: sessionId as string };
+  }
+
+  async closePage(targetId: string) {
+    await this.send('Target.closeTarget', { targetId }).catch(() => undefined);
+  }
+
+  async close() {
+    try {
+      await Promise.race([this.send('Browser.close'), new Promise((r) => setTimeout(r, 2000))]);
+    } catch (oError) {
+      // already closed
+    }
+    this.socket?.close();
+    if (this.process && this.process.exitCode === null) {
+      this.process.kill();
+    }
+    this.pending.forEach(({ reject }) => reject(new Error('Browser closed')));
+    this.pending.clear();
+    try {
+      fs.rmSync(this.userDataDir, { recursive: true, force: true });
+    } catch (oError) {
+      // temporary profile still locked (Windows): removed by the OS later
+    }
+  }
+}
