@@ -146,6 +146,27 @@ export const MOBILE_VIEWPORT_SCRIPT = `(function () {
   }
 })();`;
 
+/**
+ * Pages of the runner: #qunit-fixture takes the viewport (QUnit places it off screen with 1000x1000 px), so the
+ * controls rendered in it get the width of the viewport (assert.viewport, container queries such as
+ * sap.ui.layout.Grid) and a definite height (controls with height 100%, like an app in full screen)
+ */
+export const RUNNER_PAGE_SCRIPT = `(function () {
+  var sCss = '#qunit-fixture { top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; }';
+  function add() {
+    if (!document.head) { return false; }
+    var oStyle = document.createElement('style');
+    oStyle.id = '__ui5tools-runner-style';
+    oStyle.textContent = sCss;
+    document.head.appendChild(oStyle);
+    return true;
+  }
+  if (!add()) {
+    var oObserver = new MutationObserver(function () { if (add()) { oObserver.disconnect(); } });
+    oObserver.observe(document, { childList: true, subtree: true });
+  }
+})();`;
+
 /** Request of assert.viewport (or of the runner restoring the page viewport between tests) */
 interface ViewportRequest {
   id: string;

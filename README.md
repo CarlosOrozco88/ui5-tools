@@ -117,6 +117,8 @@ With the server started, the suite also runs in any browser at `<project>/test-r
 - The result of a page is the QUnit result, as in the browser. Uncaught errors and promise rejections of the app are kept as warnings, with their reason and location (or the frames of the framework code they come from)
 - A page that does not finish in `ui5-tools.test.timeout` seconds is a timeout; *Stop* (Testing panel, notification) always ends a run, also when the browser hangs or dies
 - Test pages use a fixed viewport (`ui5-tools.test.viewport`, device scale factor 1) and the same rendering flags on every machine. See *Viewports and devices* to test other sizes and devices
+- `#qunit-fixture` takes the viewport (QUnit places it off screen with 1000×1000 px): the controls rendered in it get the width of the viewport (1280 px by default, and the one of `assert.viewport`) and a definite height, as an app in full screen
+- The pages of the runner do not load livereload: saving a file (or a screenshot baseline written by the run) does not reload them. If a page navigates anyway during the run (e.g. the app reloads itself), the results of the previous document are discarded and a warning tells how many times it loaded. The development server never reloads the browser for `test/screenshots` and `.ui5-tools` files
 
 **Testing panel** (VS Code Testing view, "UI5 tests"): project › test page › QUnit module › test, discovered from the test suite and the test files (`QUnit.module`, `QUnit.test`, `opaTest`) without running them, each test linked to its line (▶ in the editor gutter).
 

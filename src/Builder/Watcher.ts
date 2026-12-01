@@ -67,6 +67,18 @@ export default {
     }
   },
 
+  /**
+   * Files the test runner writes (screenshot baselines, results, captures): they must not reload the pages, rebuild or
+   * start continuous test runs (a run writing a baseline would reload its own page or run again)
+   */
+  isGeneratedByTests(sPath: string) {
+    const aParts = sPath.split(path.sep);
+    if (aParts.includes('.ui5-tools')) {
+      return true;
+    }
+    return aParts.some((sPart, i) => sPart === 'test' && aParts[i + 1] === 'screenshots');
+  },
+
   /** Deepest project whose working folder contains the path */
   findProjectWorking(sPath: string): Ui5Project | undefined {
     let oFound: Ui5Project | undefined;
@@ -101,7 +113,7 @@ export default {
     const sPath = path.resolve(oUri.fsPath);
     // before the exclusions: excluded files (e.g. *.css in search.exclude) are served too
     invalidateCacheBuster(sPath);
-    if (this.isExcluded(sPath)) {
+    if (this.isExcluded(sPath) || this.isGeneratedByTests(sPath)) {
       return;
     }
 

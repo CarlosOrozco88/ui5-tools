@@ -13,7 +13,7 @@ import { Level } from '../Types/Types';
 import { HeadlessBrowser } from './Browser';
 import { REPORT_BINDING, REPORTER_SCRIPT } from './Reporter';
 import { handleScreenshot, SCREENSHOT_SCRIPT, ScreenshotContext } from './Screenshots';
-import { emulate, handleViewport, MOBILE_VIEWPORT_SCRIPT } from './Viewports';
+import { emulate, handleViewport, MOBILE_VIEWPORT_SCRIPT, RUNNER_PAGE_SCRIPT } from './Viewports';
 import { DEBUG_START_PATH } from '../Server/Middlewares/TestResources';
 import { mapStack } from './StackMapper';
 import { computeCoverage, CoverageDetails, mergeCoverage, ScriptCoverage, summarize } from './Coverage';
@@ -427,11 +427,39 @@ const TestRunner = {
       return { message: sMessage, actual: oFailure.actual, expected: oFailure.expected, stack, location };
     };
 
+    // documents of the page: a navigation during the run (livereload, the app) starts the results again
+    let sDocument: string | undefined;
+    let iLoads = 0;
+    const switchDocument = (sDoc: string) => {
+      iLoads++;
+      if (sDocument !== undefined) {
+        tests.length = 0;
+        uncaught.length = 0;
+        bDone = false;
+        oShots?.names.clear();
+        oShots?.results.clear();
+        // the emulation survives the navigation: the new document starts with the page viewport
+        if (oShots && (oShots.viewport.width !== oShots.page.width || oShots.viewport.height !== oShots.page.height)) {
+          const { width, height, mobile, label } = oShots.page;
+          oShots.viewport = { label, width, height };
+          oBrowser
+            .send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile }, sessionId)
+            .catch(() => undefined);
+        }
+      }
+      sDocument = sDoc;
+    };
     const offBinding = oBrowser.on('Runtime.bindingCalled', (oParams, sEventSession) => {
       if (sEventSession !== sessionId || oParams.name !== REPORT_BINDING) {
         return;
       }
-      const { type, data } = JSON.parse(oParams.payload);
+      const { type, data, doc } = JSON.parse(oParams.payload);
+      if (doc && doc !== sDocument) {
+        switchDocument(doc);
+      }
+      // results of this document only (a reload discards the previous ones)
+      const sDoc = sDocument;
+      const isCurrent = () => sDoc === sDocument;
       if (type === 'viewport') {
         if (oShots) {
           aMappings.push(handleViewport(oBrowser, sessionId, data, oShots));
@@ -440,7 +468,7 @@ const TestRunner = {
       }
       if (type === 'screenshot') {
         if (oShots) {
-          aMappings.push(handleScreenshot(oBrowser, sessionId, data, oShots));
+          aMappings.push(handleScreenshot(oBrowser, sessionId, data, oShots, isCurrent));
         }
         return;
       }
@@ -448,6 +476,9 @@ const TestRunner = {
         const aShots = oShots?.results.get(`${data.module ?? ''}\x1C${data.name ?? ''}`);
         aMappings.push(
           Promise.all((data.assertions ?? []).map(toFailure)).then((failures) => {
+            if (!isCurrent()) {
+              return;
+            }
             tests.push({
               module: data.module ?? '',
               name: data.name,
@@ -461,7 +492,9 @@ const TestRunner = {
       } else if (type === 'error') {
         aMappings.push(
           toFailure({ message: data.message, source: data.stack || data.source }).then((oFailure) => {
-            uncaught.push(oFailure);
+            if (isCurrent()) {
+              uncaught.push(oFailure);
+            }
           })
         );
       } else if (type === 'done') {
@@ -501,12 +534,17 @@ const TestRunner = {
         oShots.page = { label: sLabel, ...oEmulated };
         oShots.viewport = { label: sLabel, width: oEmulated.width, height: oEmulated.height };
       }
+      // no livereload in the pages of the runner: saving a file (or a screenshot baseline) would reload them
+      await oBrowser.send('Network.enable', {}, sessionId);
+      await oBrowser.send('Network.setBlockedURLs', { urls: ['*/livereload.js*'] }, sessionId);
       await oBrowser.send('Runtime.enable', {}, sessionId);
       await oBrowser.send('Page.enable', {}, sessionId);
       await oBrowser.send('Runtime.addBinding', { name: REPORT_BINDING }, sessionId);
       ({ identifier: sReporterScript } = await oBrowser.send(
         'Page.addScriptToEvaluateOnNewDocument',
-        { source: `${oEmulated.mobile ? `${MOBILE_VIEWPORT_SCRIPT}\n` : ''}${SCREENSHOT_SCRIPT}\n${REPORTER_SCRIPT}` },
+        {
+          source: `${oEmulated.mobile ? `${MOBILE_VIEWPORT_SCRIPT}\n` : ''}${RUNNER_PAGE_SCRIPT}\n${SCREENSHOT_SCRIPT}\n${REPORTER_SCRIPT}`,
+        },
         sessionId
       ));
       if (oPageOptions.coverage) {
@@ -531,6 +569,11 @@ const TestRunner = {
         aCoverage.push(...(result as ScriptCoverage[]));
       }
       await Promise.all(aMappings);
+      if (iLoads > 1) {
+        warnings.push({
+          message: `The page loaded ${iLoads} times during the run (reloaded by the app or a tool): only the results of the last load are reported`,
+        });
+      }
       if (bDone && tests.length) {
         warnings.push(...uncaught);
       } else {

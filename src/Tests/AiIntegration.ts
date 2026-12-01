@@ -243,7 +243,10 @@ headless browser (VS Code must be open with this workspace).
 - Visual regression: \`await assert.screenshot('Area/state', oControl, { threshold })\` in a test (not in hooks: async
   hooks are not awaited by the QUnit of UI5 1.71) compares the element with its baseline
   \`<webapp|src>/test/screenshots/<name>.png\` (pixels) and \`.json\` (boxes and computed styles). Render into
-  \`qunit-fixture\` and call \`sap.ui.getCore().applyChanges()\` first. A missing baseline is created (status \`new\`,
+  \`qunit-fixture\` and call \`sap.ui.getCore().applyChanges()\` first. In the runner \`qunit-fixture\` takes the
+  viewport (1280 px wide by default, 1000 px in a plain QUnit page): baselines of controls without their own width
+  created before this behavior are 1000 px wide and must be accepted again once. QUnit empties \`qunit-fixture\`
+  after every test. A missing baseline is created (status \`new\`,
   the test passes): tell the user to review and commit it. On a difference the test fails and the summary lists the
   layout changes and the images: open \`.ui5-tools/screenshots/<project>/<name>.png\` (actual) and \`.diff.png\` to
   review them. Never update the baselines (\`--update-screenshots\`, "Tests > Update screenshots") or edit

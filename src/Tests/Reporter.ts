@@ -9,8 +9,10 @@ export const REPORT_BINDING = '__ui5toolsReport';
 export const REPORTER_SCRIPT = `(function () {
   if (window.__ui5toolsReporter) { return; }
   window.__ui5toolsReporter = true;
+  // id of this document: a reload during the run is detected and its previous results discarded
+  var docId = window.__ui5toolsDocId || (window.__ui5toolsDocId = Date.now().toString(36) + Math.random().toString(36).slice(2));
   var send = function (type, data) {
-    try { window.${REPORT_BINDING}(JSON.stringify({ type: type, data: data })); } catch (e) { /* not tested by ui5-tools */ }
+    try { window.${REPORT_BINDING}(JSON.stringify({ type: type, data: data, doc: docId })); } catch (e) { /* not tested by ui5-tools */ }
   };
   var serialize = function (value) {
     try {

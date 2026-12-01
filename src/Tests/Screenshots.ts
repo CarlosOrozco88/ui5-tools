@@ -226,6 +226,7 @@ export const SCREENSHOT_SCRIPT = `(function () {
   var SKIP = { SCRIPT: 1, STYLE: 1, TEMPLATE: 1, NOSCRIPT: 1, LINK: 1, META: 1 };
   var pending = {};
   var nextId = 1;
+  var docId = window.__ui5toolsDocId || (window.__ui5toolsDocId = Date.now().toString(36) + Math.random().toString(36).slice(2));
   window.__ui5toolsAnswer = function (id, result) {
     var fn = pending[id];
     delete pending[id];
@@ -364,7 +365,7 @@ export const SCREENSHOT_SCRIPT = `(function () {
     return aNodes;
   }
   function send(oData) {
-    window.${REPORT_BINDING}(JSON.stringify({ type: 'screenshot', data: oData }));
+    window.${REPORT_BINDING}(JSON.stringify({ type: 'screenshot', data: oData, doc: docId }));
   }
   function screenshot(sName, vRef, oOptions) {
     var assert = this;
@@ -445,7 +446,7 @@ export const SCREENSHOT_SCRIPT = `(function () {
     oData.id = sId;
     return new Promise(function (resolve) {
       pending[sId] = resolve;
-      window.${REPORT_BINDING}(JSON.stringify({ type: sType, data: oData }));
+      window.${REPORT_BINDING}(JSON.stringify({ type: sType, data: oData, doc: docId }));
     });
   }
   function checkSizes() {
@@ -722,7 +723,9 @@ export async function handleScreenshot(
   oBrowser: HeadlessBrowser,
   sessionId: string,
   oRequest: ScreenshotRequest,
-  oContext: ScreenshotContext
+  oContext: ScreenshotContext,
+  /** false when the page reloaded meanwhile: the result belongs to a discarded document */
+  isCurrent: () => boolean = () => true
 ) {
   const { ui5Project, update } = oContext;
   const oOptions = oRequest.options ?? {};
@@ -746,6 +749,9 @@ export async function handleScreenshot(
     const aWarnings = oResult.warnings.filter((s) => !s.startsWith('new baseline'));
     const sMessage = aWarnings.length ? `${sText}\n${aWarnings.map((s) => `warning: ${s}`).join('\n')}` : sText;
     oResult.message = sMessage;
+    if (!isCurrent()) {
+      return;
+    }
     const sKey = `${oRequest.module ?? ''}\x1C${oRequest.test ?? ''}`;
     if (!oContext.results.has(sKey)) {
       oContext.results.set(sKey, []);
