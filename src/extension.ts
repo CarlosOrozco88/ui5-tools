@@ -1,4 +1,4 @@
-import { commands } from 'vscode';
+import { commands, workspace } from 'vscode';
 import type { ExtensionContext } from 'vscode';
 
 // import { ProjectsView } from './ActivityBar/ProjectsView';
@@ -26,6 +26,53 @@ import Log from './Utils/LogVscode';
 import Extension from './Utils/ExtensionVscode';
 import Finder from './Project/Finder';
 import TsInterfaceGenerator from './Server/TsInterfaceGenerator';
+import { Level } from './Types/Types';
+
+/** Settings that change how the ui5 projects are detected or their paths */
+const PROJECT_SETTINGS = [
+  'ui5-tools.appFolder',
+  'ui5-tools.libraryFolder',
+  'ui5-tools.distFolder',
+  'ui5-tools.deployer.deployFolder',
+];
+/** Settings used by the workspace watcher to ignore files */
+const WATCHER_SETTINGS = ['files.exclude', 'search.exclude'];
+
+let pRefreshQueue: Promise<void> = Promise.resolve();
+let refreshTimeout: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Finds the ui5 projects again, restarting the server if it was running
+ */
+async function refreshProjects() {
+  const isServerStarted = Server.isStarted();
+  await Server.stop();
+  await Finder.getAllUI5Projects(true);
+  await StatusBar.checkVisibility(false);
+  if (isServerStarted) {
+    await Server.start({ restarting: true });
+  }
+}
+
+/** Queues a refresh (never two at the same time) */
+function queueRefresh() {
+  pRefreshQueue = pRefreshQueue.then(refreshProjects).catch((oError) => {
+    Log.general(`Error refreshing ui5 projects: ${oError?.message ?? oError}`, Level.ERROR);
+  });
+  return pRefreshQueue;
+}
+
+/** Refresh after workspace/settings changes, grouping the events of a single edit */
+function scheduleRefresh(sReason: string) {
+  if (refreshTimeout) {
+    clearTimeout(refreshTimeout);
+  }
+  refreshTimeout = setTimeout(() => {
+    refreshTimeout = undefined;
+    Log.general(`${sReason}: refreshing ui5 projects`);
+    queueRefresh();
+  }, 500);
+}
 
 export async function activate(context: ExtensionContext): Promise<void> {
   Extension.setWorkspaceContext(context);
@@ -35,13 +82,17 @@ export async function activate(context: ExtensionContext): Promise<void> {
   const { registerCommand } = commands;
   const { subscriptions } = context;
 
+  subscriptions.push(registerCommand('ui5-tools.general.refreshProjects', () => queueRefresh()));
+
+  // keep the projects in sync with the workspace folders and the settings that define them
   subscriptions.push(
-    registerCommand('ui5-tools.general.refreshProjects', async () => {
-      const isServerStarted = Server.isStarted();
-      await Server.stop();
-      await Finder.getAllUI5Projects(true);
-      if (isServerStarted) {
-        await Server.start({ restarting: true });
+    workspace.onDidChangeWorkspaceFolders(() => scheduleRefresh('Workspace folders changed')),
+    workspace.onDidChangeConfiguration((oEvent) => {
+      const sProjectSetting = PROJECT_SETTINGS.find((sSetting) => oEvent.affectsConfiguration(sSetting));
+      if (sProjectSetting) {
+        scheduleRefresh(`${sProjectSetting} changed`);
+      } else if (WATCHER_SETTINGS.some((sSetting) => oEvent.affectsConfiguration(sSetting))) {
+        Watcher.reloadExcludes();
       }
     })
   );

@@ -46,6 +46,11 @@ export default {
     );
   },
 
+  /** Reads files.exclude / search.exclude again (after a settings change) */
+  async reloadExcludes() {
+    this.excludedFiles = await ConfigVscode.getExcludedFiles();
+  },
+
   isExcluded(sPath: string) {
     // patterns like **/node_modules match the folder itself, so check every parent folder too
     for (let sCurrent = sPath; ;) {
