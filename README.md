@@ -72,6 +72,10 @@ UI5TOOLS_DEPLOY_PASSWORD=
 
 - Deploy process uses [ui5-nwabap-deployer-core
   ](https://github.com/pfefferf/ui5-nwabap-deployer/blob/master/packages/ui5-nwabap-deployer-core), so the extension uses the same configuration in file ui5-tools.json (property deployer.options)
+- **Legacy and current systems**: by default (`ui5-tools.deployer.method`: `Auto`) the extension checks once per system whether it provides the OData service `/UI5/ABAP_REPOSITORY_SRV` (SAP_UI 753 or newer, service activated, see SAP note 2999557):
+  - Available: the whole app is deployed as one zip with the service (ui5-nwabap-deployer-core 2.x).
+  - Not available: it is deployed file by file with the ADT Team Provider API (ui5-nwabap-deployer-core 1.x), as in previous versions.
+  - It can be forced per project with `"method": "ABAP Repository"` or `"method": "ADT"` in the `deployer` section of ui5-tools.json.
 
 #### Importer
 
@@ -152,6 +156,7 @@ UI5TOOLS_IMPORT_PASSWORD=
 - `ui5-tools.deployer.autoSaveOrder`: Saves de transport number in ui5-tools.json file | default: `true`
 - `ui5-tools.deployer.autoPrefixBSP`: Auto prefix BSP name in all transport texts while creation | default: `false`
 - `ui5-tools.deployer.rejectUnauthorized`: Reject deployments in servers with misconfigured certificates
+- `ui5-tools.deployer.method`: How projects are deployed: `Auto` (ABAP Repository when the system provides `/UI5/ABAP_REPOSITORY_SRV`, ADT otherwise), `ABAP Repository` (OData service, one zip, SAP_UI 753+) or `ADT` (ADT Team Provider API, file by file, legacy systems) | default: `Auto`
 
 #### Importer Settings
 

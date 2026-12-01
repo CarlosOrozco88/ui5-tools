@@ -5,6 +5,7 @@
 - **New feature**: optional source maps (`ui5-tools.builder.sourceMaps`, disabled by default), from the minified, `-dbg` and preload files back to the TypeScript sources
 - **New feature**: while the server is running, `@ui5/ts-interface-generator` runs in watch mode and generates the `*.gen.d.ts` files of TypeScript controls (`ui5-tools.server.generateTsInterfaces`, enabled by default). It uses the TypeScript installed in the workspace
 - **New feature**: with `ui5-tools.verbose` enabled, every build logs the time spent in each step
+- **New feature**: deploy to current systems with the OData service `/UI5/ABAP_REPOSITORY_SRV` (whole app in one zip, ui5-nwabap-deployer-core 2.x), keeping the ADT Team Provider API (1.0.23) for legacy systems. `ui5-tools.deployer.method` (`Auto` by default) checks once per system which one to use; it can be forced per project with `deployer.method` in ui5-tools.json
 - Live less (`ui5-tools.builder.buildLess`) improvements:
   - Saving a less file imported by other projects (e.g. shared variables of a library) recompiles every project that uses it
   - Only the css files that actually change are written and refreshed, live and without reloading the page (also when there are several css files or `*.css` is excluded in the settings); before, some changes reloaded the whole page or refreshed twice

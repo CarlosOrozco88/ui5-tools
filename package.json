@@ -547,6 +547,21 @@
           "default": true,
           "description": "Reject deployments in servers with misconfigured certificates"
         },
+        "ui5-tools.deployer.method": {
+          "type": "string",
+          "enum": [
+            "Auto",
+            "ABAP Repository",
+            "ADT"
+          ],
+          "enumDescriptions": [
+            "ABAP Repository when the system provides the OData service /UI5/ABAP_REPOSITORY_SRV, ADT otherwise",
+            "OData service /UI5/ABAP_REPOSITORY_SRV, the whole app in one zip (SAP_UI 753 or newer, service activated)",
+            "ADT Team Provider API, file by file (legacy systems)"
+          ],
+          "default": "Auto",
+          "description": "How projects are deployed to SAP NetWeaver ABAP. Can be overridden per project with deployer.method in ui5-tools.json"
+        },
         "ui5-tools.deployer.deployFolder": {
           "type": "string",
           "enum": [
@@ -631,6 +646,7 @@
     "node-html-parser": "9.0.7",
     "pretty-data": "0.40.0",
     "ui5-nwabap-deployer-core": "1.0.23",
+    "ui5-nwabap-deployer-core-v2": "npm:ui5-nwabap-deployer-core@2.2.8",
     "undici": "7.30.2",
     "ws": "8.23.1"
   },

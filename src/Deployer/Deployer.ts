@@ -1,6 +1,10 @@
 import { workspace, window, RelativePattern, ProgressLocation, Progress, QuickPickItem } from 'vscode';
+// 1.0.23 (pinned): ADT Team Provider API, file by file, for legacy systems (SAP_UI < 753)
 //@ts-ignore
 import ui5DeployerCore from 'ui5-nwabap-deployer-core';
+// 2.x: OData service /UI5/ABAP_REPOSITORY_SRV, one zip, SAP_UI 753 or newer
+//@ts-ignore
+import ui5DeployerCoreRepository from 'ui5-nwabap-deployer-core-v2';
 //@ts-ignore
 import TransportManager from 'ui5-nwabap-deployer-core/lib/TransportManager';
 import deepmerge from 'deepmerge';
@@ -9,12 +13,15 @@ import fs from 'fs';
 import Log from '../Utils/LogVscode';
 import Utils from '../Utils/ExtensionVscode';
 import Config from '../Utils/ConfigVscode';
-import { DeployMassive, DeployOptions, Level, DeployStatus, Ui5ToolsConfiguration } from '../Types/Types';
+import { DeployMassive, DeployMethod, DeployOptions, Level, DeployStatus, Ui5ToolsConfiguration } from '../Types/Types';
 import Ui5Project from '../Project/Ui5Project';
 import Finder from '../Project/Finder';
 import Fetch from '../Utils/Fetch';
 
 const oLogger = Log.newLogProviderDeployer();
+
+/** Deploy method detected for every system (server + client) in this session */
+const detectedMethods: Map<string, Promise<Exclude<DeployMethod, 'Auto'>>> = new Map();
 
 export default {
   async askProjectToDeploy(oOptions?: { skipBuild?: boolean }): Promise<void> {
@@ -557,19 +564,33 @@ export default {
             };
           })
         );
-        const iIncrement = 80;
-        const iStep = iIncrement / aProjectResources.length;
+        const sMethod = await this.getDeployMethod(ui5ProjectConfig, oDeployOptions);
+        if (sMethod === 'ABAP Repository') {
+          Log.deployer(`Deploying ${aProjectResources.length} files as a zip with /UI5/ABAP_REPOSITORY_SRV`);
+          progress?.report({ increment: 10 * multiplier, message: 'Deploy in process...' });
+          // zip entries must be relative (the ADT deployer uses paths starting with "/")
+          const aZipResources = aProjectResources.map((oResource) => ({
+            ...oResource,
+            path: oResource.path.replace(/^\/+/, ''),
+          }));
+          await ui5DeployerCoreRepository.deployUI5toNWABAP(oDeployOptions, aZipResources, oLogger);
+          progress?.report({ increment: 70 * multiplier, message: 'Deployed' });
+        } else {
+          Log.deployer(`Deploying ${aProjectResources.length} files with the ADT Team Provider API (legacy)`);
+          const iIncrement = 80;
+          const iStep = iIncrement / aProjectResources.length;
 
-        const oLoggerProgress = deepmerge(oLogger, {
-          log: (sText: string) => {
-            if (sText.indexOf('file ') === 0) {
-              progress?.report({ increment: iStep * multiplier, message: 'Deploy in process...' });
-            }
-            oLogger.log(sText);
-          },
-        });
+          const oLoggerProgress = deepmerge(oLogger, {
+            log: (sText: string) => {
+              if (sText.indexOf('file ') === 0) {
+                progress?.report({ increment: iStep * multiplier, message: 'Deploy in process...' });
+              }
+              oLogger.log(sText);
+            },
+          });
 
-        await ui5DeployerCore.deployUI5toNWABAP(oDeployOptions, aProjectResources, oLoggerProgress);
+          await ui5DeployerCore.deployUI5toNWABAP(oDeployOptions, aProjectResources, oLoggerProgress);
+        }
 
         processReject.restore();
       } catch (oError: any) {
@@ -583,6 +604,64 @@ export default {
       progress?.report({ increment: 100 * multiplier, message: sError });
       throw new Error(sError);
     }
+  },
+
+  /**
+   * Deploy method of a project: ui5-tools.json (deployer.method), then the ui5-tools.deployer.method setting.
+   * "Auto" checks once per system whether it provides the /UI5/ABAP_REPOSITORY_SRV service.
+   */
+  async getDeployMethod(
+    ui5ProjectConfig: Ui5ToolsConfiguration | undefined,
+    oDeployOptions: DeployOptions
+  ): Promise<Exclude<DeployMethod, 'Auto'>> {
+    const sMethod = (ui5ProjectConfig?.deployer?.method || Config.deployer('method') || 'Auto') as DeployMethod;
+    if (sMethod !== 'Auto') {
+      return sMethod;
+    }
+    const sServer = String(oDeployOptions.conn.server).replace(/\/*$/, '');
+    const sClient = oDeployOptions.conn.client ?? '';
+    const sKey = `${sServer}|${sClient}`;
+    let pMethod = detectedMethods.get(sKey);
+    if (!pMethod) {
+      pMethod = this.detectDeployMethod(sServer, sClient, oDeployOptions);
+      detectedMethods.set(sKey, pMethod);
+      // do not remember failed checks (e.g. wrong password)
+      pMethod.catch(() => detectedMethods.delete(sKey));
+    }
+    return pMethod;
+  },
+
+  async detectDeployMethod(
+    sServer: string,
+    sClient: string,
+    oDeployOptions: DeployOptions
+  ): Promise<Exclude<DeployMethod, 'Auto'>> {
+    const sUrl = `${sServer}/sap/opu/odata/UI5/ABAP_REPOSITORY_SRV/$metadata${sClient ? `?sap-client=${sClient}` : ''}`;
+    const bIgnoreCertErrors = oDeployOptions.conn.useStrictSSL === false && !Config.deployer('rejectUnauthorized');
+    let iStatus: number;
+    try {
+      iStatus = await Fetch.status(sUrl, oDeployOptions.auth, bIgnoreCertErrors);
+    } catch (oError: any) {
+      throw new Error(`Cannot connect to ${sServer}: ${oError.cause?.message ?? oError.message}`);
+    }
+    if (iStatus === 401) {
+      throw new Error(`Unauthorized (401) in ${sServer}: check user and password`);
+    }
+    if (iStatus >= 200 && iStatus < 300) {
+      Log.deployer(`${sServer} provides /UI5/ABAP_REPOSITORY_SRV: deploying with the UI5 ABAP repository service`);
+      return 'ABAP Repository';
+    }
+    const sReason =
+      iStatus === 404
+        ? 'service not available (SAP_UI < 753 or service not activated, SAP note 2999557)'
+        : iStatus === 403
+          ? 'no authorization for the service'
+          : `unexpected status ${iStatus}`;
+    Log.deployer(
+      `${sServer}: /UI5/ABAP_REPOSITORY_SRV ${sReason}. Deploying with the ADT Team Provider API (legacy)`,
+      iStatus === 404 ? Level.LOG : Level.WARNING
+    );
+    return 'ADT';
   },
 
   async autoSaveOrder(ui5Project: Ui5Project, oDeployOptions: DeployOptions) {

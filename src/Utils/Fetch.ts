@@ -82,6 +82,23 @@ const Fetch = {
     return data;
   },
 
+  /**
+   * HTTP status of a GET request with basic authentication (any status, no exception), for capability checks.
+   * Certificate errors are ignored only when the deploy options allow it.
+   */
+  async status(url: string, auth: { user?: string; pwd?: string }, bIgnoreCertErrors = false, timeout = 15000) {
+    const headers = new Headers();
+    headers.set('Authorization', 'Basic ' + Buffer.from((auth.user ?? '') + ':' + (auth.pwd ?? '')).toString('base64'));
+    const options: RequestInit = { headers, signal: AbortSignal.timeout(timeout) };
+    if (bIgnoreCertErrors) {
+      //@ts-ignore
+      options.dispatcher = new Agent({ connect: { rejectUnauthorized: false } });
+    }
+    const response = await fetch(url, options);
+    await response.body?.cancel();
+    return response.status;
+  },
+
   parseXML(XMLdata: string) {
     const parser = new XMLParser({ ignoreAttributes: false });
     const jsonData = parser.parse(XMLdata);

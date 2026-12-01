@@ -232,6 +232,9 @@ importers:
       ui5-nwabap-deployer-core:
         specifier: 1.0.23
         version: 1.0.23(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      ui5-nwabap-deployer-core-v2:
+        specifier: npm:ui5-nwabap-deployer-core@2.2.8
+        version: ui5-nwabap-deployer-core@2.2.8(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       undici:
         specifier: 7.30.2
         version: 7.30.2
@@ -920,6 +923,10 @@ packages:
     resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
     engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
     hasBin: true
+
+  buffer-crc32@1.0.0:
+    resolution: {integrity: sha512-Db1SbgBS/fg/392AblrMJk97KggmvYhr4pB5ZIMTWtaivCPMWLkmb7m21cJvpvgK+J3nsU2CmmixNBZx4vFj/w==}
+    engines: {node: '>=8.0.0'}
 
   buffer-from@1.1.2:
     resolution: {integrity: sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ==}
@@ -2145,6 +2152,10 @@ packages:
     resolution: {integrity: sha512-2c1Rh1uP7EeZr4WFRWLmQ7qE8XkE+daB3kDFXJqetTG3tPKZF1jWdrUdWOpo9H9c/9vsQ/U4dRg6/MjsPhAyjg==}
     engines: {node: '>= 8.5', npm: '>= 5'}
 
+  ui5-nwabap-deployer-core@2.2.8:
+    resolution: {integrity: sha512-3zz4CIRssvfypw8OuwxvFIln/lb9lvKVyFQNU9Jhg/EFfobjhIDnVQYwIvfCJQjVPSI0ZzGALBERepukMphbzw==}
+    engines: {node: '>= 12', npm: '>= 7'}
+
   underscore@1.13.8:
     resolution: {integrity: sha512-DXtD3ZtEQzc7M8m4cXotyHR+FAS18C64asBYY5vqZexfYryNNnDc02W4hKg3rdQuqOYas1jkseX0+nZXjTXnvQ==}
 
@@ -2292,6 +2303,10 @@ packages:
   xmldoc@1.3.0:
     resolution: {integrity: sha512-y7IRWW6PvEnYQZNZFMRLNJw+p3pezM4nKYPfr15g4OOW9i8VpeydycFuipE2297OvZnh3jSb2pxOt9QpkZUVng==}
 
+  xmldoc@2.0.3:
+    resolution: {integrity: sha512-6gRk4NY/Jvg67xn7OzJuxLRsGgiXBaPUQplVJ/9l99uIugxh4FTOewYz5ic8WScj7Xx/2WvhENiQKwkK9RpE4w==}
+    engines: {node: '>=12.0.0'}
+
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
@@ -2306,6 +2321,9 @@ packages:
   yargs@18.2.0:
     resolution: {integrity: sha512-9OpKOLeaoNFecEp7P6iYbzze/5CqWoH7N3SMs/6y1XF4nMvFMspEGZzJ6uFi9MmQwXhyzqYoSEKO3tvA3Z/o2w==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
+
+  yazl@3.3.1:
+    resolution: {integrity: sha512-BbETDVWG+VcMUle37k5Fqp//7SDOK2/1+T7X8TD96M3D9G8jK5VLUdQVdVjGi8im7FGkazX7kk5hkU8X4L5Bng==}
 
   yn@3.1.1:
     resolution: {integrity: sha512-Ux4ygGWsu2c7isFWe8Yu1YluJmqVhxqK2cLXNQA5AcC3QfbGNpM7fu0Y8b/z16pXLnFxZYvWhd3fhBY9DLmC6Q==}
@@ -3082,6 +3100,8 @@ snapshots:
       electron-to-chromium: 1.5.495
       node-releases: 2.0.66
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
+
+  buffer-crc32@1.0.0: {}
 
   buffer-from@1.1.2: {}
 
@@ -4268,6 +4288,16 @@ snapshots:
       - debug
       - supports-color
 
+  ui5-nwabap-deployer-core@2.2.8(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1):
+    dependencies:
+      axios: 1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      retry-axios: 2.6.0(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
+      xmldoc: 2.0.3
+      yazl: 3.3.1
+    transitivePeerDependencies:
+      - debug
+      - supports-color
+
   underscore@1.13.8: {}
 
   undici-types@6.21.0: {}
@@ -4397,6 +4427,10 @@ snapshots:
     dependencies:
       sax: 1.6.1
 
+  xmldoc@2.0.3:
+    dependencies:
+      sax: 1.6.1
+
   y18n@5.0.8: {}
 
   yallist@3.1.1: {}
@@ -4411,6 +4445,10 @@ snapshots:
       string-width: 8.3.0
       y18n: 5.0.8
       yargs-parser: 22.0.0
+
+  yazl@3.3.1:
+    dependencies:
+      buffer-crc32: 1.0.0
 
   yn@3.1.1: {}
 
