@@ -30,6 +30,7 @@
 - Removed several dependencies replaced by Node.js/VS Code APIs (`open`, `livereload`, `portfinder`, `http-terminator`, `express-timeout-handler`, `dotenv`, `openui5-preload`, `chokidar`...)
 - Default UI5 version (`ui5-tools.ui5Version`) 1.71.82
 - Updated sandbox.js files
+- Packaging: `@vscode/vsce` as a dev dependency (`pnpm vsce:package`, `pnpm vsce:publish`), and production builds (`webpack --mode production`) never include source maps
 - Dependencies upgrade
 
 ## 3.2.6 (29/09/2026)

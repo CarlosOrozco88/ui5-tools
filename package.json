@@ -598,6 +598,8 @@
     "webpack-dev": "webpack --mode development --watch",
     "webpack-prod": "webpack --mode production",
     "lint": "eslint src",
+    "vsce:package": "vsce package --no-dependencies",
+    "vsce:publish": "vsce publish --no-dependencies",
     "watch": "tsc -watch -p ./"
   },
   "devDependencies": {
@@ -613,6 +615,7 @@
     "@types/ws": "8.18.2",
     "@typescript-eslint/eslint-plugin": "8.74.0",
     "@typescript-eslint/parser": "8.74.0",
+    "@vscode/vsce": "4.1.1",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "eslint-plugin-prettier": "5.5.7",

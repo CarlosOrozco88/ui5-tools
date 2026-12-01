@@ -19,7 +19,8 @@ const extensionConfig = {
     // keep the ts-interface-generator bundle, emitted by the second configuration
     clean: { keep: /^ts-interface-generator\.js/ },
   },
-  devtool: process.env.NODE_ENV === 'production' ? undefined : 'eval-source-map',
+  // set from the webpack mode (or NODE_ENV) in the exported function
+  devtool: 'eval-source-map',
   externals: {
     vscode: 'commonjs vscode',
     // optional native addons of `ws`, required inside try/catch; not shipped, ws falls back to JS
@@ -76,4 +77,13 @@ const tsInterfaceGeneratorConfig = {
   plugins: [new webpack.optimize.LimitChunkCountPlugin({ maxChunks: 1 })],
 };
 
-module.exports = [extensionConfig, tsInterfaceGeneratorConfig];
+/**
+ * Production builds (webpack --mode production, as in vscode:prepublish, or NODE_ENV=production) have no source maps;
+ * before, only NODE_ENV was checked, so packaging with vsce shipped the eval-source-map bundle.
+ * @param {Record<string, any>} env
+ * @param {{ mode?: string }} argv
+ */
+module.exports = (env, argv = {}) => {
+  const production = argv.mode === 'production' || process.env.NODE_ENV === 'production';
+  return [{ ...extensionConfig, devtool: production ? false : 'eval-source-map' }, tsInterfaceGeneratorConfig];
+};
