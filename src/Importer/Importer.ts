@@ -116,6 +116,10 @@ export default {
     if (!oImportOptions.auth.user || !oImportOptions.auth.pwd) {
       await this.getUserPass(oImportOptions);
     }
+    // skip the certificate validation of the import system only when ui5-tools.deployer.rejectUnauthorized is disabled
+    if (!Config.deployer('rejectUnauthorized')) {
+      Fetch.allowInsecureHost(uri);
+    }
 
     return oImportOptions;
   },
@@ -232,8 +236,9 @@ export default {
       await this.processEntry(data['atom:feed']['atom:entry'], oBSP, oImportOptions);
     } else {
       Log.importer(`Creating file ${uriFsPath}...`);
+      // binary safe (images, fonts...)
       const filedata = await Fetch.getFile(sPath, oImportOptions.auth);
-      workspace.fs.writeFile(uriFsPath, Buffer.from(filedata));
+      await workspace.fs.writeFile(uriFsPath, filedata);
     }
   },
 

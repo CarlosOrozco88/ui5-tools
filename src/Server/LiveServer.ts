@@ -1,16 +1,17 @@
 import connectLiveReload, { FileMatcher } from 'connect-livereload';
-import fs from 'fs';
 import http from 'http';
 import https from 'https';
 import path from 'path';
 import { WebSocketServer, WebSocket } from 'ws';
+// browser client of the livereload protocol (livereload-js), bundled as a string
+import liveReloadClient from 'livereload-js/dist/livereload.min.js?raw';
 
 import Utils from '../Utils/ExtensionVscode';
 import Config from '../Utils/ConfigVscode';
 import Log from '../Utils/LogVscode';
 import { ServerOptions } from '../Types/Types';
-import { NextFunction, Request, Response } from 'express';
 import Server from './Server';
+import Finder from '../Project/Finder';
 
 let liveServer: http.Server | https.Server | undefined;
 let liveServerWS: WebSocketServer | undefined;
@@ -39,7 +40,6 @@ export default {
         const protocol = Config.server('protocol');
 
         if (protocol === 'http') {
-          //@ts-ignore
           liveServer = http.createServer(this.serveLiveReloadScript);
         } else {
           const certData = Utils.getHttpsCert();
@@ -48,7 +48,6 @@ export default {
               'HTTPS protocol selected but no certificate files found in cert/server.pem and cert/server.key'
             );
           }
-          //@ts-ignore
           liveServer = https.createServer(certData, this.serveLiveReloadScript);
         }
         liveServer.listen(portLiveReload);
@@ -115,14 +114,15 @@ export default {
     this.debug(`Error: + ${error}`);
   },
 
-  serveLiveReloadScript(req: Request, res: Response, next: NextFunction): void {
-    if (req.url.indexOf('/livereload.js') === 0) {
-      res.writeHead(200, {
-        'Content-Type': 'text/javascript',
-      });
-      res.end(fs.readFileSync(path.join(Utils.getExtensionFsPath(), 'static', 'scripts', 'livereload.js')));
+  /** Request handler of the livereload http(s) server (plain node server, not express): serves the client script */
+  serveLiveReloadScript(req: http.IncomingMessage, res: http.ServerResponse): void {
+    if (req.url?.startsWith('/livereload.js')) {
+      res.writeHead(200, { 'Content-Type': 'text/javascript' });
+      res.end(liveReloadClient);
+      return;
     }
-    next();
+    res.writeHead(404);
+    res.end();
   },
 
   middleware({ serverApp, portLiveReload }: ServerOptions): void {
@@ -156,11 +156,32 @@ export default {
     serverApp.use(connLiveReload);
   },
 
+  /**
+   * URL path where the server serves a file of a ui5 project (working or dist folder), so the livereload client
+   * matches exactly the stylesheet to reload. Other paths are returned unchanged.
+   */
+  toUrlPath(sFilePath: string): string {
+    let sUrlPath = sFilePath;
+    let iBestLength = 0;
+    for (const ui5Project of Finder.ui5Projects.values()) {
+      for (const sFolder of [ui5Project.fsPathWorking, ui5Project.fsPathDist]) {
+        const sRelative = path.relative(sFolder, sFilePath);
+        const bInside = sRelative === '' || (!sRelative.startsWith('..') && !path.isAbsolute(sRelative));
+        if (bInside && sFolder.length > iBestLength) {
+          iBestLength = sFolder.length;
+          const sBase = ui5Project.serverPath.endsWith('/') ? ui5Project.serverPath : ui5Project.serverPath + '/';
+          sUrlPath = sBase + sRelative.split(path.sep).join('/');
+        }
+      }
+    }
+    return sUrlPath;
+  },
+
   refresh(sFilePath: string): void {
     if (liveServerWS && Server.isStarted()) {
       const data = JSON.stringify({
         command: 'reload',
-        path: sFilePath,
+        path: this.toUrlPath(sFilePath),
         liveCSS: true,
         liveImg: true,
         originalPath: '',

@@ -19,7 +19,8 @@ export default {
       };
 
       const patternJs = new RelativePattern(folderPath, `**/*.ts`);
-      const tsFiles = await workspace.findFiles(patternJs);
+      // declaration files (*.d.ts) have no code to transpile
+      const tsFiles = (await workspace.findFiles(patternJs)).filter((uri) => !uri.fsPath.endsWith('.d.ts'));
 
       for (const tsUri of tsFiles) {
         await this.transpileUriToFile(tsUri, innerOptions);

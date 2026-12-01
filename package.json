@@ -2,7 +2,7 @@
   "name": "ui5-tools",
   "displayName": "UI5 Tools",
   "description": "Local development tools for UI5",
-  "version": "3.2.6",
+  "version": "4.0.0",
   "publisher": "carlosorozcojimenez",
   "author": "Carlos Orozco Jiménez <carlos.orozco.jimenez@gmail.com>",
   "contributors": [
@@ -34,7 +34,7 @@
   "license": "Apache-2.0",
   "icon": "static/images/logo_blue.png",
   "engines": {
-    "vscode": "^1.84.1"
+    "vscode": "^1.110.0"
   },
   "categories": [
     "Other"
@@ -274,7 +274,7 @@
         },
         "ui5-tools.ui5Version": {
           "type": "string",
-          "default": "1.71.78",
+          "default": "1.71.82",
           "description": "UI5 library version for CDN proxy in server and build correct preload files"
         },
         "ui5-tools.verbose": {
@@ -332,6 +332,11 @@
           "type": "string",
           "default": "css,js,json,xml,html,properties,jpg,png,gif",
           "description": "Extensions to listen for live reload"
+        },
+        "ui5-tools.server.generateTsInterfaces": {
+          "type": "boolean",
+          "default": true,
+          "description": "While the server runs in development mode, run @ui5/ts-interface-generator in watch mode to generate the TypeScript interfaces (*.gen.d.ts) of your controls. Requires a tsconfig.json in the workspace root and TypeScript (up to 6.x) installed in the workspace. Uses the @ui5/ts-interface-generator installed in the workspace or, if there is none, the one bundled with UI5 Tools"
         },
         "ui5-tools.server.odataProxy": {
           "type": "string",
@@ -449,6 +454,11 @@
           "default": false,
           "description": "Uglify Component-preload.js when building. If uglifySources is activated, this flag is redundant"
         },
+        "ui5-tools.builder.sourceMaps": {
+          "type": "boolean",
+          "default": false,
+          "description": "Generate source maps (.map files) when building, like `ui5 build`: minified, -dbg and preload files map back to the original TypeScript/JavaScript sources. The .map files are also deployed"
+        },
         "ui5-tools.builder.buildPreload": {
           "type": "boolean",
           "default": "true",
@@ -537,6 +547,21 @@
           "default": true,
           "description": "Reject deployments in servers with misconfigured certificates"
         },
+        "ui5-tools.deployer.method": {
+          "type": "string",
+          "enum": [
+            "Auto",
+            "ABAP Repository",
+            "ADT"
+          ],
+          "enumDescriptions": [
+            "ABAP Repository when the system provides the OData service /UI5/ABAP_REPOSITORY_SRV, ADT otherwise",
+            "OData service /UI5/ABAP_REPOSITORY_SRV, the whole app in one zip (SAP_UI 753 or newer, service activated)",
+            "ADT Team Provider API, file by file (legacy systems)"
+          ],
+          "default": "Auto",
+          "description": "How projects are deployed to SAP NetWeaver ABAP. Can be overridden per project with deployer.method in ui5-tools.json"
+        },
         "ui5-tools.deployer.deployFolder": {
           "type": "string",
           "enum": [
@@ -572,68 +597,61 @@
     "webpack": "webpack --mode development",
     "webpack-dev": "webpack --mode development --watch",
     "webpack-prod": "webpack --mode production",
-    "lint": "eslint src --ext .ts",
+    "lint": "eslint src",
+    "vsce:package": "vsce package --no-dependencies",
+    "vsce:publish": "vsce publish --no-dependencies",
     "watch": "tsc -watch -p ./"
   },
   "devDependencies": {
-    "@types/adm-zip": "0.5.8",
+    "@eslint/js": "10.0.1",
     "@types/babel__core": "7.20.5",
     "@types/connect-livereload": "0.6.3",
     "@types/ejs": "3.1.5",
     "@types/express": "5.0.6",
     "@types/less": "3.0.8",
-    "@types/node": "22.19.19",
+    "@types/node": "22.20.7",
     "@types/pretty-data": "0.40.3",
-    "@types/vscode": "1.84.2",
+    "@types/vscode": "1.110.0",
     "@types/ws": "8.18.2",
-    "@typescript-eslint/eslint-plugin": "8.60.1",
-    "@typescript-eslint/parser": "8.60.1",
-    "babel-loader": "10.1.1",
-    "clean-webpack-plugin": "4.0.0",
-    "eslint": "10.4.1",
-    "eslint-config-prettier": "10.1.8",
-    "eslint-plugin-prettier": "5.5.6",
-    "node-loader": "2.1.0",
-    "prettier": "3.8.5",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "@vscode/vsce": "4.1.1",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-prettier": "5.5.7",
+    "prettier": "3.10.1",
+    "terser": "5.51.4",
+    "ts-loader": "9.6.2",
     "ts-node": "10.9.2",
-    "ts-loader": "9.5.7",
-    "typescript": "5.9.3",
-    "webassembly-loader": "1.1.0",
-    "webpack": "5.111.1",
-    "webpack-cli": "7.2.3"
+    "typescript": "6.0.3",
+    "webpack": "5.113.0",
+    "webpack-cli": "7.3.1"
   },
   "dependencies": {
-    "@babel/core": "7.29.7",
-    "@babel/preset-typescript": "7.29.7",
-    "adm-zip": "0.5.18",
-    "babel-preset-transform-ui5": "7.8.1",
-    "bufferutil": "4.1.0",
-    "chokidar": "4.0.3",
+    "@babel/core": "7.29.16",
+    "@babel/preset-typescript": "7.29.16",
+    "@ui5/builder": "4.3.8",
+    "@ui5/fs": "4.0.7",
+    "@ui5/ts-interface-generator": "0.12.0",
+    "adm-zip": "0.6.1",
+    "babel-preset-transform-ui5": "7.11.1",
     "connect-livereload": "0.6.1",
     "dayjs": "1.11.23",
     "deepmerge": "4.3.1",
-    "dotenv": "17.4.2",
-    "ejs": "3.1.10",
-    "express": "5.2.1",
-    "express-timeout-handler": "2.2.2",
-    "fast-xml-parser": "5.8.0",
-    "http-proxy-middleware": "4.0.0",
-    "http-terminator": "3.2.0",
-    "less": "4.6.7",
-    "less-openui5": "0.11.8",
-    "livereload": "0.10.3",
-    "marked": "18.0.4",
-    "minimatch": "10.2.5",
-    "node-html-parser": "7.1.0",
-    "open": "8.4.2",
-    "openui5-preload": "4.0.0",
-    "portfinder": "1.0.38",
+    "ejs": "7.0.2",
+    "express": "5.3.0",
+    "fast-xml-parser": "5.12.1",
+    "http-proxy-middleware": "4.2.2",
+    "less": "4.9.1",
+    "less-openui5": "0.12.0",
+    "livereload-js": "4.0.3",
+    "marked": "18.3.0",
+    "minimatch": "11.0.9",
+    "node-html-parser": "9.0.7",
     "pretty-data": "0.40.0",
-    "terser": "5.48.0",
     "ui5-nwabap-deployer-core": "1.0.23",
-    "undici": "7.26.0",
-    "utf-8-validate": "6.0.6",
-    "ws": "8.21.3"
+    "ui5-nwabap-deployer-core-v2": "npm:ui5-nwabap-deployer-core@2.2.8",
+    "ws": "8.23.1"
   },
   "packageManager": "pnpm@12.6.0"
 }

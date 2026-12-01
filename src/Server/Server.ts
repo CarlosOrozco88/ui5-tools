@@ -1,11 +1,9 @@
-import { window } from 'vscode';
+import { env, Uri, window } from 'vscode';
 
 import express from 'express';
 
-import open from 'open';
 import http from 'http';
 import https from 'https';
-import portfinder from 'portfinder';
 
 import Projects from './Projects';
 import LiveServer from './LiveServer';
@@ -18,10 +16,12 @@ import ResourcesProxy from './Proxy/Resources';
 import IndexUI5Tools from './Index/UI5Tools';
 import IndexLaunchpad from './Index/Launchpad';
 import ejs from 'ejs';
-import { createHttpTerminator } from 'http-terminator';
+import { findFreePort, terminateServer } from '../Utils/Net';
 import { ServerParameter, ServerOptions, ServerMode, ServerStatus, Protocols, Level } from '../Types/Types';
 import { timeoutMiddleware } from './Middlewares/Timeout';
 import Finder from '../Project/Finder';
+import type Ui5Project from '../Project/Ui5Project';
+import TsInterfaceGenerator from './TsInterfaceGenerator';
 
 let serverApp: express.Express;
 let server: https.Server | http.Server;
@@ -88,12 +88,8 @@ const Server = {
           sServerMode: sServerMode,
           watch: !!Config.server('watch'),
           protocol: Protocols[protocol],
-          port: await portfinder.getPortPromise({
-            port: Number(Config.server('port')),
-          }),
-          portLiveReload: await portfinder.getPortPromise({
-            port: 35729,
-          }),
+          port: await findFreePort(Number(Config.server('port'))),
+          portLiveReload: await findFreePort(35729),
           timeout: Number(Config.server('timeout')),
           baseDir: Utils.getWorkspaceRootPath(),
           ui5ToolsPath: Utils.getExtensionFsPath(),
@@ -138,11 +134,20 @@ const Server = {
           StatusBar.stopText(newConfigParams.port);
 
           Log.server('Started!');
+          if (!newConfigParams.bServeProduction) {
+            TsInterfaceGenerator.start();
+            Server.compileLess(newConfigParams.ui5Projects);
+          }
           const openBrowser = Config.server('openBrowser');
 
           if (openBrowser && !newConfigParams.restarting) {
             const ui5ToolsIndex = Utils.getUi5ToolsIndexFolder();
-            open(`${newConfigParams.protocol}://${newConfigParams.host}:${newConfigParams.port}/${ui5ToolsIndex}/`);
+            // openExternal also works in remote sessions (SSH/WSL/Codespaces), forwarding localhost ports
+            env.openExternal(
+              Uri.parse(
+                `${newConfigParams.protocol}://${newConfigParams.host}:${newConfigParams.port}/${ui5ToolsIndex}/`
+              )
+            );
           }
         });
       } catch (e: any) {
@@ -157,6 +162,21 @@ const Server = {
     }
   },
 
+  /**
+   * Compiles the less files of every project when the server starts (in the background), so the css served is
+   * never older than its less (e.g. edited while the server was stopped). It also records which less files each
+   * project imports, to recompile them when a shared less file changes.
+   */
+  async compileLess(ui5Projects: Ui5Project[]) {
+    if (!Config.builder('buildLess')) {
+      return;
+    }
+    const tStart = performance.now();
+    const aChanged = await Promise.all(ui5Projects.map((ui5Project) => ui5Project.liveLess(false)));
+    const iFiles = aChanged.flat().length;
+    Log.builder(`Less compiled in ${Math.round(performance.now() - tStart)}ms, ${iFiles} files updated`);
+  },
+
   getServerOptions() {
     return oConfigParams;
   },
@@ -165,10 +185,8 @@ const Server = {
     if (server && server.listening) {
       Log.server('Stopping...');
 
-      const httpTerminator = createHttpTerminator({
-        server,
-      });
-      httpTerminator.terminate();
+      TsInterfaceGenerator.stop();
+      terminateServer(server);
       oConfigParams = undefined;
       Log.server('Stopped!');
     }

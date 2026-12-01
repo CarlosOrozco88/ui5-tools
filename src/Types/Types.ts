@@ -172,10 +172,19 @@ export enum DeployStatus {
   Success = 1,
 }
 
+/**
+ * How a project is deployed to a SAP NetWeaver ABAP system:
+ * - ABAP Repository: OData service /UI5/ABAP_REPOSITORY_SRV, one zip (SAP_UI 753 or newer)
+ * - ADT: ADT Team Provider API, file by file (legacy systems)
+ * - Auto: ABAP Repository when the system provides the service, ADT otherwise
+ */
+export type DeployMethod = 'Auto' | 'ABAP Repository' | 'ADT';
+
 export interface Ui5ToolsConfiguration {
   deployer: {
     type: 'Gateway';
     globalDeploy?: boolean;
+    method?: DeployMethod;
     options: DeployOptions;
   };
 }

@@ -33,26 +33,14 @@ const Finder = {
         Log.general(`Exploring ui5 projects...`);
         await Finder.clearUi5Projects();
 
-        const appFolder = Config.general('appFolder') as string;
-        const libraryFolder = Config.general('libraryFolder') as string;
-
-        let pathToLook = `**/{${appFolder},${libraryFolder}}`;
-        const aExclude = ['node_modules', '.git'];
-        if (!appFolder || !libraryFolder) {
-          pathToLook = '**';
-          const distFolder = Config.general('distFolder') as string;
-          if (distFolder) {
-            aExclude.push(`${distFolder}`);
-          }
-        }
-        const pathToExclude = aExclude.join(',');
+        const { include, exclude } = Finder.getManifestGlobs();
 
         const aWorkspacesResults = [];
         const workspaceFolders = workspace.workspaceFolders || [];
         for (const wsUri of workspaceFolders) {
           const aManifestList = await workspace.findFiles(
-            new RelativePattern(wsUri, `${pathToLook}/manifest.json`),
-            new RelativePattern(wsUri, `**/{${pathToExclude}}/`)
+            new RelativePattern(wsUri, include),
+            new RelativePattern(wsUri, exclude)
           );
           aWorkspacesResults.push(aManifestList);
         }
@@ -70,6 +58,23 @@ const Finder = {
       });
     }
     return getUi5ProjectssPromise;
+  },
+
+  /** Globs used to look for the manifest.json of the ui5 projects */
+  getManifestGlobs() {
+    const appFolder = Config.general('appFolder') as string;
+    const libraryFolder = Config.general('libraryFolder') as string;
+
+    let pathToLook = `**/{${appFolder},${libraryFolder}}`;
+    const aExclude = ['node_modules', '.git'];
+    if (!appFolder || !libraryFolder) {
+      pathToLook = '**';
+      const distFolder = Config.general('distFolder') as string;
+      if (distFolder) {
+        aExclude.push(`${distFolder}`);
+      }
+    }
+    return { include: `${pathToLook}/manifest.json`, exclude: `**/{${aExclude.join(',')}}/` };
   },
 
   async getManifestsUri(aWorkspacesList: Uri[][]) {

@@ -1,6 +1,6 @@
+# vsce-sign only downloads/copies the signing binary, used by vsce --sign-tool/verify-signature (not by package/publish)
 allowBuilds:
-  bufferutil: true
-  utf-8-validate: true
+  '@vscode/vsce-sign': false
 
 minimumReleaseAgeExclude:
   - '@types/ws@8.18.2'

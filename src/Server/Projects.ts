@@ -38,12 +38,17 @@ const Projects = {
   },
 
   unserveProject(ui5Project: Ui5Project, oConfigParams = Server.getServerOptions()) {
-    const routes: Array<any> = oConfigParams?.serverApp._router.stack ?? [];
+    // Express 5: app.router (app._router no longer exists)
+    const routes: Array<any> = oConfigParams?.serverApp?.router?.stack ?? [];
+    const sCacheBusterPath = `${ui5Project.serverPath}/sap-ui-cachebuster-info.json`;
     for (let i = routes.length - 1; i >= 0; i--) {
-      const route = routes[i];
-      const isThisRoute = route.regexp.test(ui5Project.serverPath);
-      const isUi5ProjectMiddleware = route.name.startsWith('ui5Project');
-      if (isThisRoute && isUi5ProjectMiddleware) {
+      const layer = routes[i];
+      // app.use(serverPath, ...middlewares) adds a layer per middleware; app.get(...) adds a route layer
+      const bProjectMiddleware = layer.rawPath === ui5Project.serverPath && !!layer.name?.startsWith('ui5Project');
+      const bProjectRoute =
+        layer.route?.path === sCacheBusterPath &&
+        layer.route.stack.some((oHandler: any) => oHandler.name?.startsWith('ui5Project'));
+      if (bProjectMiddleware || bProjectRoute) {
         routes.splice(i, 1);
       }
     }

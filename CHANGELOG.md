@@ -1,3 +1,46 @@
+## 4.0.0 (01/12/2026)
+
+- **Breaking**: requires VS Code 1.110 or newer
+- **New feature**: the preload, the minified files and the `-dbg` files are now generated with the UI5 CLI tools (`@ui5/builder` bundler and minifier, as `ui5 build`) instead of `openui5-preload` and terser
+  - For UI5 1.54 or newer (and 2.x), UI5 modules (`sap.ui.define`) are bundled as code with `sap.ui.predefine` (the same format as the UI5 CLI and SAP's own libraries) instead of strings run with `eval` by the UI5 loader: works with a Content Security Policy without `unsafe-eval`, no `executing ... (using eval)` warnings, faster, supports source maps and UI5 2.x (which does not allow string modules). Non-JavaScript resources stay in `sap.ui.require.preload`
+  - UI5 older than 1.54 keeps the previous formats (`jQuery.sap.registerPreloadedModules`, and `library-preload.json` for libraries older than 1.40). The format follows `ui5-tools.ui5Version`, so it must match the UI5 version of the target system
+  - `-dbg` files are never added to the preload, whatever `preloadSrc` contains (as `ui5 build`)
+  - Fixed the debug file names of JS views, fragments, designtime and support modules: `Main.view.js` produced `Main.view-dbg.js`, but UI5 requests `Main-dbg.view.js` in debug mode (404, falling back to the minified file)
+- **New feature**: optional source maps (`ui5-tools.builder.sourceMaps`, disabled by default), from the minified, `-dbg` and preload files back to the TypeScript sources
+- **New feature**: while the development server is running, `@ui5/ts-interface-generator` runs in watch mode and generates the `*.gen.d.ts` files of TypeScript controls (`ui5-tools.server.generateTsInterfaces`, enabled by default). It is bundled with the extension and uses the TypeScript installed in the workspace (a generator installed in the workspace takes precedence)
+- **New feature**: deploy to current systems with the OData service `/UI5/ABAP_REPOSITORY_SRV` (whole app in one zip, ui5-nwabap-deployer-core 2.x), keeping the ADT Team Provider API (1.0.23) for legacy systems. `ui5-tools.deployer.method` (`Auto` by default) checks once per system which one to use; it can be forced per project with `deployer.method` in ui5-tools.json
+- **New feature**: with `ui5-tools.verbose` enabled, every build logs the time spent in each step
+- Live less (`ui5-tools.builder.buildLess`) improvements:
+  - Saving a less file imported by other projects (e.g. shared variables of a library) recompiles every project that uses it
+  - Only the css files that actually change are written and refreshed, live and without reloading the page (also when there are several css files or `*.css` is excluded in the settings); before, some changes reloaded the whole page or refreshed twice
+  - The less of every project is compiled when the development server starts, so the css served is never older than its less
+  - Faster: 100ms debounce instead of 500ms
+  - Less syntax errors are logged instead of being lost
+- Livereload sends the URL of the changed file, so the right stylesheet is reloaded; changes in `*.d.ts` files no longer reload the browser
+- Livereload browser client updated from livereload-js 3.3.2 (vendored file) to 4.0.3, now taken from the npm dependency and bundled (32 KB instead of 145 KB)
+- File watching now uses the VS Code file watcher instead of one `chokidar` watcher per project: less memory, no duplicated watchers on Linux/WSL, honours `files.watcherExclude` and watches every folder of a multi-root workspace
+- The ui5 projects are refreshed automatically (restarting the server if it was running) when workspace folders are added/removed or `ui5-tools.appFolder`, `libraryFolder`, `distFolder` or `deployer.deployFolder` change; changes in `files.exclude`/`search.exclude` are applied to the watcher. Before, "Refresh projects" or reloading VS Code was needed
+- Cachebuster (`ui5-tools.server.cacheBuster`): `sap-ui-cachebuster-info.json` is cached per project and refreshed when its files change, instead of listing every file of the project on every request. When `x.less`/`x.css` or `x.ts`/`x.js` share the served path, the latest date is used
+- Deployer: credentials are checked once per system before any deploy/transport request. If SAP rejects them (401) they are not sent again to that system in the session, so a wrong password (e.g. in a multiple deploy) causes a single failed logon instead of one per project, avoiding locking the SAP user
+- Deployer/Importer certificates: systems with `useStrictSSL: false` (and `ui5-tools.deployer.rejectUnauthorized` disabled) skip the certificate validation for that system only. Before, the validation was disabled for the whole extension host during a deploy and restored at the end, so parallel deploys to self-signed systems failed when the first one finished
+- The transport list, the importer and the credentials check use the same connection settings as the deploy (VS Code proxy and system certificates); before, the transport list could fail silently on self-signed systems and ask for the transport number
+- The browser is opened with the VS Code API, so it also works in remote sessions
+- TypeScript declaration files (`*.d.ts`) are no longer copied to the build/deploy
+- Fixed the build compression (`ui5-tools.builder.uglifySources`) changing the content of JSON and CSS strings: e.g. `"{i18n>title} | {i18n>appTitle}"` in a manifest became `"{i18n>title}|{i18n>appTitle}"`, and spaces in CSS strings and `url()` were collapsed. JSON is now minified with `JSON.stringify` and CSS with less (license comments `/*! */` are kept); XML keeps the same minifier as the UI5 CLI
+- Fixed an empty or malformed XML view/fragment breaking the preload: it is added as plain text and a warning is logged
+- Fixed live-transpiled TypeScript not being served as `application/javascript`
+- Fixed the importer corrupting binary files (images, fonts...)
+- Fixed per-target OData credentials with the `Other` proxy (`UI5TOOLS_ODATA_USER_2` / `_N`): since 3.1.5 every target received the first credentials
+- Fixed the "UI5 version not available at the CDN" warning, which was never shown
+- Fixed removing/re-adding a project while the server is running (Express 5): the project was still served, or was not added again when its manifest changed
+- Fixed the livereload server throwing an error on every page load (and never answering other URLs)
+- Fixed stopping/restarting the server: hung requests kept the previous server alive; they are now closed
+- Removed dependencies no longer needed, replaced by Node.js/VS Code APIs or the UI5 CLI tools (`open`, `livereload`, `portfinder`, `http-terminator`, `express-timeout-handler`, `dotenv`, `openui5-preload`, `chokidar`, `undici`...)
+- Default UI5 version (`ui5-tools.ui5Version`) 1.71.82
+- Updated sandbox.js files
+- Packaging: `@vscode/vsce` as a dev dependency (`pnpm vsce:package`, `pnpm vsce:publish`), and production builds (`webpack --mode production`) never include source maps
+- Dependencies upgrade: fixes all `pnpm audit` advisories of the production dependencies (adm-zip CVE-2026-39244 among them)
+
 ## 3.2.6 (29/09/2026)
 
 - fix: keep -dbg.controller.js files unminified and out of the preload. Thanks to [duszaspc](https://github.com/duszaspc)

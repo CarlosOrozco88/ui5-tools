@@ -72,6 +72,10 @@ UI5TOOLS_DEPLOY_PASSWORD=
 
 - Deploy process uses [ui5-nwabap-deployer-core
   ](https://github.com/pfefferf/ui5-nwabap-deployer/blob/master/packages/ui5-nwabap-deployer-core), so the extension uses the same configuration in file ui5-tools.json (property deployer.options)
+- **Legacy and current systems**: by default (`ui5-tools.deployer.method`: `Auto`) the extension checks once per system whether it provides the OData service `/UI5/ABAP_REPOSITORY_SRV` (SAP_UI 753 or newer, service activated, see SAP note 2999557):
+  - Available: the whole app is deployed as one zip with the service (ui5-nwabap-deployer-core 2.x).
+  - Not available: it is deployed file by file with the ADT Team Provider API (ui5-nwabap-deployer-core 1.x), as in previous versions.
+  - It can be forced per project with `"method": "ABAP Repository"` or `"method": "ADT"` in the `deployer` section of ui5-tools.json.
 
 #### Importer
 
@@ -121,6 +125,7 @@ UI5TOOLS_IMPORT_PASSWORD=
 - `ui5-tools.server.watch`: Activate live reload | default: `true`
 - `ui5-tools.server.timeout`: Server timeout (ms), 0 for disable timeout | default: `60000`
 - `ui5-tools.server.watchExtensions`: Extensions to listen for live reload | default: `css,js,json,xml,html,properties`
+- `ui5-tools.server.generateTsInterfaces`: While the server runs in development mode, run [@ui5/ts-interface-generator](https://www.npmjs.com/package/@ui5/ts-interface-generator) in watch mode to generate the TypeScript interfaces (`*.gen.d.ts`) of your controls. Requires a `tsconfig.json` in the workspace root and TypeScript (up to 6.x) installed in the workspace. Uses the `@ui5/ts-interface-generator` installed in the workspace or, if there is none, the one bundled with UI5 Tools | default: `true`
 - `ui5-tools.server.protocol`: Should use http or https. HTTPS requires `cert/server.pem` and `cert/server.key` | default: `http`
 - `ui5-tools.server.odataProxy`: Proxy all odata calls to a server | default: `None`
 - `ui5-tools.server.odataUri`: Your odata server uri url (example: `http://srvaspgwd.com:8080/`). odataProxy `Other` accepts multiple uris (example: `http://srvaspgwd.com:8080/, http://srvaspgwd.com:8080/`)
@@ -138,6 +143,7 @@ UI5TOOLS_IMPORT_PASSWORD=
 - `ui5-tools.builder.uglifyPreload`: Uglify Component-preload.js when building. If uglifySources is activated, this flag is redundant | default: `false`
 - `ui5-tools.builder.uglifySources`: Uglify Component-preload.js and all js files when building | default: `true`
 - `ui5-tools.builder.uglifySourcesExclude`: Exclude uri for uglify, generate a RelativePattern to exclude, can be n separated by comma | default: ``
+- `ui5-tools.builder.sourceMaps`: Generate source maps (.map files) when building, like `ui5 build`: minified, -dbg and preload files map back to the original TypeScript/JavaScript sources. The .map files are also deployed | default: `false`
 - `ui5-tools.builder.preloadSrc`: Array with all patterns to include/exclude in Component-preload.js | default: `"**/*.js", "**/*.fragment.html", "**/*.fragment.json", "**/*.fragment.xml", "**/*.view.html", "**/*.view.json", "**/*.view.xml", "**/*.properties", "!**/*-dbg.js"`
 - `ui5-tools.builder.buildLess`: Auto build less files into css when saving changes | default: `true`
 - `ui5-tools.builder.replaceStrings`: Replace strings when building | default: `true`
@@ -150,6 +156,7 @@ UI5TOOLS_IMPORT_PASSWORD=
 - `ui5-tools.deployer.autoSaveOrder`: Saves de transport number in ui5-tools.json file | default: `true`
 - `ui5-tools.deployer.autoPrefixBSP`: Auto prefix BSP name in all transport texts while creation | default: `false`
 - `ui5-tools.deployer.rejectUnauthorized`: Reject deployments in servers with misconfigured certificates
+- `ui5-tools.deployer.method`: How projects are deployed: `Auto` (ABAP Repository when the system provides `/UI5/ABAP_REPOSITORY_SRV`, ADT otherwise), `ABAP Repository` (OData service, one zip, SAP_UI 753+) or `ADT` (ADT Team Provider API, file by file, legacy systems) | default: `Auto`
 
 #### Importer Settings
 

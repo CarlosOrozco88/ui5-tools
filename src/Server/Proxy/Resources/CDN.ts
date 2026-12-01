@@ -35,16 +35,14 @@ const CDN = {
       );
     }
 
-    try {
-      // Check for sap-ui-core.JS
-      const url = `${targetUri}resources/sap-ui-core.js`;
-      Fetch.file(url);
-    } catch (oError) {
+    // Check for sap-ui-core.js in background, without delaying the server start
+    const url = `${targetUri}resources/sap-ui-core.js`;
+    Fetch.file(url).catch(() => {
       const sError = `Error: Unable to get sap-ui-core.js, framework ${framework} does not have ${ui5Version} available at CDN.`;
 
       Log.server(sError, Level.ERROR);
       window.showErrorMessage(sError);
-    }
+    });
   },
 };
 export default CDN;
