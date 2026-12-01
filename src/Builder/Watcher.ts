@@ -5,6 +5,7 @@ import Finder from '../Project/Finder';
 import Ui5Project from '../Project/Ui5Project';
 import Less from '../Project/BuildSteps/Less';
 import ODataServices from '../OData/ODataServices';
+import TestExplorer from '../Tests/TestExplorer';
 import { invalidateCacheBuster } from '../Server/Middlewares/Cachebuster';
 import LiveServer from '../Server/LiveServer';
 import Projects from '../Server/Projects';
@@ -125,6 +126,10 @@ export default {
     }
 
     const ui5Project = this.findProjectWorking(sPath);
+    if (ui5Project) {
+      // Testing panel: test files rediscover the tree, any file triggers the continuous runs
+      TestExplorer.onProjectFileChanged(ui5Project, sPath);
+    }
 
     // less files imported by other projects (e.g. shared variables/mixins of a library)
     const aDependents = path.extname(sPath) === '.less' ? this.findLessDependents(sPath, ui5Project) : [];

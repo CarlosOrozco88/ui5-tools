@@ -29,6 +29,7 @@ import TsInterfaceGenerator from './Server/TsInterfaceGenerator';
 import ODataServices from './OData/ODataServices';
 import TestScaffold from './Tests/TestScaffold';
 import TestRunner from './Tests/TestRunner';
+import TestExplorer from './Tests/TestExplorer';
 import { Level } from './Types/Types';
 
 /** Settings that change how the ui5 projects are detected or their paths */
@@ -168,6 +169,7 @@ export async function activate(context: ExtensionContext): Promise<void> {
 
   await StatusBar.init(subscriptions);
   await TestRunner.initStatusBar(subscriptions);
+  TestExplorer.init(subscriptions);
 
   Watcher.start();
 

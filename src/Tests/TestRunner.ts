@@ -37,9 +37,13 @@ export interface RunOptions {
   tests?: string[];
   /** QUnit filter (module and/or test name), e.g. "Component: The component class can be loaded" */
   filter?: string;
+  /** extra query of the test pages by test name, e.g. QUnit testId/moduleId parameters (a subset of a page) */
+  query?: Record<string, string>;
   token?: CancellationToken;
   /** called with every finished page (Testing panel) */
   onPage?: (project: Ui5Project, page: TestPageResult) => void;
+  /** started from the Testing panel (which reports the pages itself) */
+  fromPanel?: boolean;
 }
 
 const DEFAULT_PAGE = 'resources/sap/ui/test/starter/Test.qunit.html?testsuite={suite}&test={name}';
@@ -63,6 +67,9 @@ let lastResults: TestResultsFile | undefined;
 const running: Map<Ui5Project, Promise<ProjectTestResult | undefined>> = new Map();
 
 const TestRunner = {
+  /** set by the Testing panel: runs started elsewhere (command, status bar, API) are shown there too */
+  onExternalRun: undefined as undefined | ((aResults: ProjectTestResult[]) => unknown),
+
   /** testsuite.qunit file of a project (TypeScript or JavaScript), if it has tests */
   async getSuiteFile(ui5Project: Ui5Project): Promise<string | undefined> {
     for (const sExt of ['ts', 'js']) {
@@ -167,6 +174,9 @@ const TestRunner = {
             if (oOptions.filter) {
               sUrl += `${sUrl.includes('?') ? '&' : '?'}filter=${encodeURIComponent(oOptions.filter)}`;
             }
+            if (oOptions.query?.[oTest.name]) {
+              sUrl += `${sUrl.includes('?') ? '&' : '?'}${oOptions.query[oTest.name]}`;
+            }
             const oPage = await TestRunner.runPage(oBrowser, oTest.name, sUrl, iTimeout, origin, production);
             aPages[iIndex] = oPage;
             oOptions.onPage?.(ui5Project, oPage);
@@ -192,7 +202,16 @@ const TestRunner = {
       cancel?.dispose();
       await oBrowser.close();
     }
-    if (!oOptions.token?.isCancellationRequested && !oOptions.filter && !oOptions.tests && aResults.length) {
+    if (!oOptions.fromPanel) {
+      TestRunner.onExternalRun?.(aResults);
+    }
+    if (
+      !oOptions.token?.isCancellationRequested &&
+      !oOptions.filter &&
+      !oOptions.tests &&
+      !oOptions.query &&
+      aResults.length
+    ) {
       // only complete runs are the project status (a single test or page does not replace it)
       lastResults = await saveResults(aResults);
       TestRunner.updateStatusBar();
