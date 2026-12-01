@@ -30,8 +30,23 @@ export function getFrameworkPath(sPath: string): string | undefined {
   return undefined;
 }
 
+/**
+ * test-resources of the workspace projects (`/test-resources/<namespace path>/`, the UI5 CLI convention used by the
+ * UI5 Test Starter) are served from the test folder of each project, never proxied to the framework source.
+ * The resolver is set by the server (it knows the projects), so this module has no dependency on them.
+ */
+let fnIsProjectTestResource: (sFrameworkPath: string) => boolean = () => false;
+
+export function setProjectTestResourcesResolver(fnResolver: (sFrameworkPath: string) => boolean) {
+  fnIsProjectTestResource = fnResolver;
+}
+
 /** true if the request must be served from the UI5 framework (CDN, Gateway or local runtime) */
 export function isFrameworkPath(sPath: string): boolean {
   const sPathname = sPath.split('?')[0];
-  return !LOCAL_TEST_RESOURCES.has(sPathname) && getFrameworkPath(sPathname) !== undefined;
+  const sFrameworkPath = getFrameworkPath(sPathname);
+  if (LOCAL_TEST_RESOURCES.has(sPathname) || sFrameworkPath === undefined) {
+    return false;
+  }
+  return !fnIsProjectTestResource(sFrameworkPath);
 }

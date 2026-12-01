@@ -27,6 +27,7 @@ import Extension from './Utils/ExtensionVscode';
 import Finder from './Project/Finder';
 import TsInterfaceGenerator from './Server/TsInterfaceGenerator';
 import ODataServices from './OData/ODataServices';
+import TestScaffold from './Tests/TestScaffold';
 import { Level } from './Types/Types';
 
 /** Settings that change how the ui5 projects are detected or their paths */
@@ -157,6 +158,10 @@ export async function activate(context: ExtensionContext): Promise<void> {
     registerCommand('ui5-tools.menu.odata.addServices', (oResource) => ODataServices.addServices(oResource))
   );
   subscriptions.push(registerCommand('ui5-tools.menu.odata.update', (oResource) => ODataServices.update(oResource)));
+
+  // QUnit/OPA tests
+  subscriptions.push(registerCommand('ui5-tools.tests.add', () => TestScaffold.addTests()));
+  subscriptions.push(registerCommand('ui5-tools.menu.tests.add', (oResource) => TestScaffold.addTests(oResource)));
 
   await StatusBar.init(subscriptions);
 

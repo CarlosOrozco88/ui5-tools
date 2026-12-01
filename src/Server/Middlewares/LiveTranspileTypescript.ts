@@ -8,7 +8,11 @@ import Log from '../../Utils/LogVscode';
 import Ui5Project from '../../Project/Ui5Project';
 import Server from '../Server';
 
-export function liveTranspileTypescript(ui5Project: Ui5Project) {
+/**
+ * @param ui5Project project of the sources
+ * @param fnServedPath folder the request path is relative to (default: the served folder of the project)
+ */
+export function liveTranspileTypescript(ui5Project: Ui5Project, fnServedPath = () => ui5Project.getServedPath()) {
   const TranspileTypescriptCache: Map<string, { mtime: number; code: string }> = new Map();
 
   return async function ui5ProjectLiveTranspileTypescript(req: Request, res: Response, next: NextFunction) {
@@ -22,7 +26,7 @@ export function liveTranspileTypescript(ui5Project: Ui5Project) {
       next();
       return;
     }
-    const fsServedPath = ui5Project.getServedPath();
+    const fsServedPath = fnServedPath();
     const fsPathJs = path.join(fsServedPath, req.path);
     const fsPathTs = fsPathJs.replace(/\.js$/, '.ts');
     const uriTs = Uri.file(fsPathTs);

@@ -4,10 +4,15 @@ import { cacheBusterIndex, cacheBusterMiddleware } from './Middlewares/Cachebust
 import { liveTranspileTypescript } from './Middlewares/LiveTranspileTypescript';
 import Ui5Project from '../Project/Ui5Project';
 import { createStaticMiddleware } from './Middlewares/Static';
+import { createTestResourcesMiddleware, findTestResourcesProject } from './Middlewares/TestResources';
+import { setProjectTestResourcesResolver } from './Proxy/Resources/Middlewares';
 
 const Projects = {
   async serve(oConfigParams: ServerOptions): Promise<void> {
     const { ui5Projects = [] } = oConfigParams;
+    // tests of every project at .../test-resources/<namespace path>/ (UI5 Test Starter), excluded from the proxies
+    setProjectTestResourcesResolver((sFrameworkPath) => !!findTestResourcesProject(sFrameworkPath));
+    oConfigParams.serverApp.use(createTestResourcesMiddleware(oConfigParams.bServeProduction));
     // Static serve all apps
     for (const ui5Project of ui5Projects) {
       await this.serveProject(ui5Project, oConfigParams);

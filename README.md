@@ -39,7 +39,7 @@ UI5TOOLS_ODATA_PASSWORD_N=
 - **Live reload browser**, css and images hot reload
 - **Typescript** support (ESM)
 - **Built in localhost home** page server, with apps launchpad, readme.md, docs (md files), links, server info...
-- **QUnit/OPA tests**: test pages (e.g. `webapp/test/testsuite.qunit.html`, written in TypeScript or JavaScript) run in the development server; `test-resources` (QUnit test runner used by `qunit-redirect.js`) come from the configured resources proxy, test pages are live reloaded, and the home page links the test suite of each project
+- **QUnit/OPA tests**: the `test` folder of each project is served at `<project>/test-resources/<namespace path>/` (UI5 CLI convention, used by the UI5 Test Starter), TypeScript tests are transpiled on the fly and live reloaded; the framework `test-resources` (QUnit test runner) come from the configured resources proxy; the home page (List tab) links the test suite of each project
 - **Built in launchpad** for resources: Gateway, CDN SAPUI5 and Runtime. Configurable with file `fioriSandboxConfig.json`
 - Server uses **folder hierarchy**. For product apps and Z apps, is possible to emulate gateway bsp paths
 - Start server in **development mode** `alt+s alt+s` or **production mode** `alt+s alt+p` (launches `appFolder/libraryFolder` or `distFolder` folder of each project)
@@ -87,6 +87,15 @@ UI5TOOLS_DEPLOY_PASSWORD=
 UI5TOOLS_IMPORT_USER=
 UI5TOOLS_IMPORT_PASSWORD=
 ```
+
+#### Tests
+
+- **Add tests to project** (`UI5 Tools: Tests > Add tests to project`, also in the context menu of a project folder): creates `<working folder>/test` with the UI5 Test Starter (TypeScript or JavaScript, as the project):
+  - `testsuite.qunit.html/.ts` (configuration shared by every test page: UI5 theme, language, theme roots from the project `index.html`, libraries of the manifest and of the router class, loader paths of the project and of the workspace projects it depends on), `Test.qunit.html`
+  - `unit/` (a first unit test) and, for apps and components, `integration/` (an OPA5 journey that starts the component and checks its root view, with its page object)
+  - `mockServer`: the UI5 MockServer for the OData services chosen among the ones configured with *OData > Add services* (metadata from `metadata.xml`, data generated or from `mockdata/<EntitySet>.json`)
+  - existing files are never overwritten; TypeScript projects get a warning when `@types/qunit` is missing or `tsconfig.json` does not map the project namespace to its folder
+- Run them with the server started at `<project>/test-resources/<namespace path>/testsuite.qunit.html` (linked in the home page)
 
 #### OData metadata and TypeScript types
 

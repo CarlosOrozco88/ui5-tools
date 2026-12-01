@@ -87,6 +87,11 @@
           "command": "ui5-tools.menu.odata.update",
           "group": "ui5-tools",
           "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.tests.add",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
         }
       ]
     },
@@ -278,6 +283,14 @@
       {
         "command": "ui5-tools.menu.odata.update",
         "title": "UI5 Tools: OData > Update metadata and types"
+      },
+      {
+        "command": "ui5-tools.tests.add",
+        "title": "UI5 Tools: Tests > Add tests to project"
+      },
+      {
+        "command": "ui5-tools.menu.tests.add",
+        "title": "UI5 Tools: Tests > Add tests"
       }
     ],
     "configuration": {

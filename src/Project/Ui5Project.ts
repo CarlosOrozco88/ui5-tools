@@ -444,7 +444,8 @@ export default class Ui5Project {
   }
 
   /**
-   * Server URL of the QUnit test suite of the project (test/testsuite.qunit.html in the working folder), if any
+   * Server URL of the QUnit test suite of the project (test/testsuite.qunit.html in the working folder), if any,
+   * at test-resources/<namespace path>/ where the project tests are served
    */
   async getTestSuiteUrl(): Promise<string | undefined> {
     const sRelativePath = 'test/testsuite.qunit.html';
@@ -453,8 +454,9 @@ export default class Ui5Project {
     } catch (oError) {
       return undefined;
     }
+    // canonical URL (UI5 CLI convention): relative paths of the UI5 Test Starter pages resolve the same everywhere
     const sBase = this.serverPath.endsWith('/') ? this.serverPath : `${this.serverPath}/`;
-    return `${sBase}${sRelativePath}`;
+    return `${sBase}test-resources/${this.namespace.split('.').join('/')}/testsuite.qunit.html`;
   }
 
   toJSON() {
