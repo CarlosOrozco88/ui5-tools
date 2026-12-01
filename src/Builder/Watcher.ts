@@ -4,6 +4,7 @@ import Menu from '../Menu/Menu';
 import Finder from '../Project/Finder';
 import Ui5Project from '../Project/Ui5Project';
 import Less from '../Project/BuildSteps/Less';
+import ODataServices from '../OData/ODataServices';
 import { invalidateCacheBuster } from '../Server/Middlewares/Cachebuster';
 import LiveServer from '../Server/LiveServer';
 import Projects from '../Server/Projects';
@@ -116,6 +117,11 @@ export default {
         LiveServer.refresh(sPath);
         return;
       }
+    }
+
+    if (sEvent !== 'delete' && path.basename(sPath) === 'metadata.xml') {
+      // OData metadata of a configured service: regenerate its TypeScript types
+      ODataServices.onMetadataChanged(sPath);
     }
 
     const ui5Project = this.findProjectWorking(sPath);

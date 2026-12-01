@@ -180,7 +180,29 @@ export enum DeployStatus {
  */
 export type DeployMethod = 'Auto' | 'ABAP Repository' | 'ADT';
 
+/** An OData service of the `odata` section of ui5-tools.json */
+export interface ODataServiceConfig {
+  /** technical service name, also the file names and (by default) the namespace of the types */
+  name: string;
+  /** service path, e.g. /sap/opu/odata/sap/ZMY_SRV/ */
+  uri: string;
+}
+
+/** `odata` section of ui5-tools.json: OData metadata and TypeScript types of the project */
+export interface Ui5ToolsODataConfiguration {
+  /** folder of the metadata files, relative to the project folder (default: <working folder>/localService) */
+  metadataFolder?: string;
+  /** folder of the generated types, relative to the project folder (default: @types/odata) */
+  typesFolder?: string;
+  /** namespace of the generated types, `{service}` is replaced by the service name (default: {service}) */
+  typesNamespace?: string;
+  /** sap-language of the metadata (labels of the generated comments) */
+  language?: string;
+  services: Array<ODataServiceConfig>;
+}
+
 export interface Ui5ToolsConfiguration {
+  odata?: Ui5ToolsODataConfiguration;
   deployer: {
     type: 'Gateway';
     globalDeploy?: boolean;

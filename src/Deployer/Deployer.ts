@@ -9,7 +9,14 @@ import ui5DeployerCoreRepository from 'ui5-nwabap-deployer-core-v2';
 import TransportManager from 'ui5-nwabap-deployer-core/lib/TransportManager';
 import deepmerge from 'deepmerge';
 import fs from 'fs';
-import { createHash } from 'crypto';
+import {
+  SapSystemCredentials,
+  assertNotRejected,
+  getSystemUrl,
+  isAccepted,
+  markAccepted,
+  markRejected,
+} from '../Utils/SapCredentials';
 
 import Log from '../Utils/LogVscode';
 import Utils from '../Utils/ExtensionVscode';
@@ -24,27 +31,13 @@ const oLogger = Log.newLogProviderDeployer();
 /** Deploy method detected for every system (server + client) in this session */
 const detectedMethods: Map<string, Promise<Exclude<DeployMethod, 'Auto'>>> = new Map();
 
-/**
- * Credentials checked in this session, by system + user + password hash. Credentials rejected with 401 are never
- * sent again to that system (every failed logon counts towards locking the SAP user, e.g. in multiple deploys).
- */
-const acceptedCredentials: Set<string> = new Set();
-const rejectedCredentials: Set<string> = new Set();
-
-function getSystemUrl(oDeployOptions: DeployOptions) {
-  return String(oDeployOptions.conn?.server ?? '').replace(/\/*$/, '');
+/** Credentials of a deploy: system, client and user of the ui5-tools.json/.env configuration */
+function toSystem(oDeployOptions: DeployOptions): SapSystemCredentials {
+  return { server: oDeployOptions.conn?.server, client: oDeployOptions.conn?.client, auth: oDeployOptions.auth };
 }
 
-function getCredentialsKey(oDeployOptions: DeployOptions) {
-  const sPasswordHash = createHash('sha256')
-    .update(oDeployOptions.auth?.pwd ?? '')
-    .digest('hex');
-  return [
-    getSystemUrl(oDeployOptions),
-    oDeployOptions.conn?.client ?? '',
-    oDeployOptions.auth?.user ?? '',
-    sPasswordHash,
-  ].join('|');
+function getDeploySystemUrl(oDeployOptions: DeployOptions) {
+  return getSystemUrl(toSystem(oDeployOptions));
 }
 
 export default {
@@ -628,29 +621,26 @@ export default {
    */
   async checkCredentials(oDeployOptions: DeployOptions) {
     this.applyCertificatePolicy(oDeployOptions);
-    const sKey = getCredentialsKey(oDeployOptions);
-    if (rejectedCredentials.has(sKey)) {
-      throw new Error(
-        `User ${oDeployOptions.auth?.user} was rejected (401) by ${getSystemUrl(oDeployOptions)} in this session. ` +
-          'Not trying again with the same password, to avoid locking the user: fix the user/password and deploy again'
-      );
-    }
-    if (acceptedCredentials.has(sKey)) {
+    const oSystem = toSystem(oDeployOptions);
+    assertNotRejected(oSystem);
+    if (isAccepted(oSystem)) {
       return;
     }
     const sClient = oDeployOptions.conn?.client;
-    const sUrl = `${getSystemUrl(oDeployOptions)}/sap/bc/adt/discovery${sClient ? `?sap-client=${sClient}` : ''}`;
+    const sUrl = `${getDeploySystemUrl(oDeployOptions)}/sap/bc/adt/discovery${sClient ? `?sap-client=${sClient}` : ''}`;
     let iStatus: number;
     try {
       iStatus = await Fetch.status(sUrl, oDeployOptions.auth ?? {});
     } catch (oError: any) {
-      throw new Error(`Cannot connect to ${getSystemUrl(oDeployOptions)}: ${oError.cause?.message ?? oError.message}`);
+      throw new Error(
+        `Cannot connect to ${getDeploySystemUrl(oDeployOptions)}: ${oError.cause?.message ?? oError.message}`
+      );
     }
     if (iStatus === 401) {
       throw this.rejectCredentials(oDeployOptions);
     }
     if (iStatus >= 200 && iStatus < 300) {
-      acceptedCredentials.add(sKey);
+      markAccepted(oSystem);
     }
     // other statuses: the deploy/transport request reports its own error
   },
@@ -661,16 +651,15 @@ export default {
    */
   applyCertificatePolicy(oDeployOptions: DeployOptions) {
     if (oDeployOptions.conn?.useStrictSSL === false && !Config.deployer('rejectUnauthorized')) {
-      Fetch.allowInsecureHost(getSystemUrl(oDeployOptions));
+      Fetch.allowInsecureHost(getDeploySystemUrl(oDeployOptions));
     }
   },
 
   /** Remembers credentials rejected with 401 and returns the error to throw */
   rejectCredentials(oDeployOptions: DeployOptions) {
-    rejectedCredentials.add(getCredentialsKey(oDeployOptions));
-    const sMessage = `Unauthorized (401) in ${getSystemUrl(oDeployOptions)} for user ${oDeployOptions.auth?.user}: check user and password. They will not be sent again in this session to avoid locking the user`;
-    Log.deployer(sMessage, Level.ERROR);
-    return new Error(sMessage);
+    const oError = markRejected(toSystem(oDeployOptions));
+    Log.deployer(oError.message, Level.ERROR);
+    return oError;
   },
 
   /**
@@ -685,7 +674,7 @@ export default {
     if (sMethod !== 'Auto') {
       return sMethod;
     }
-    const sServer = getSystemUrl(oDeployOptions);
+    const sServer = getDeploySystemUrl(oDeployOptions);
     const sClient = oDeployOptions.conn.client ?? '';
     const sKey = `${sServer}|${sClient}`;
     let pMethod = detectedMethods.get(sKey);

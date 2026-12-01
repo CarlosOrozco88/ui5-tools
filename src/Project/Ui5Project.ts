@@ -13,6 +13,7 @@ import Replacer from './BuildSteps/Replacer';
 import Preload from './BuildSteps/Preload';
 import Minify from './BuildSteps/Minify';
 import Compress from './BuildSteps/Compress';
+import ODataServices from '../OData/ODataServices';
 import LiveServer from '../Server/LiveServer';
 import Server from '../Server/Server';
 import StatusBar from '../StatusBar/StatusBar';
@@ -348,6 +349,7 @@ export default class Ui5Project {
         progress?.report({ increment: increment, message: `${folderName} Cleaning files` });
         await Clean.removeLess(this.fsPathDist);
         await Clean.removeTypeDeclarations(this.fsPathDist);
+        await Clean.removePaths(this.fsPathDist, await ODataServices.getBuildExclusions(this));
         timing('cleanFiles');
         increment = 0;
       }

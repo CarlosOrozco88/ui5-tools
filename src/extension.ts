@@ -26,6 +26,7 @@ import Log from './Utils/LogVscode';
 import Extension from './Utils/ExtensionVscode';
 import Finder from './Project/Finder';
 import TsInterfaceGenerator from './Server/TsInterfaceGenerator';
+import ODataServices from './OData/ODataServices';
 import { Level } from './Types/Types';
 
 /** Settings that change how the ui5 projects are detected or their paths */
@@ -148,6 +149,14 @@ export async function activate(context: ExtensionContext): Promise<void> {
   );
 
   subscriptions.push(registerCommand('ui5-tools.general.showOutput', () => Log.showOutput()));
+
+  // OData metadata and TypeScript types
+  subscriptions.push(registerCommand('ui5-tools.odata.addServices', () => ODataServices.addServices()));
+  subscriptions.push(registerCommand('ui5-tools.odata.update', () => ODataServices.update()));
+  subscriptions.push(
+    registerCommand('ui5-tools.menu.odata.addServices', (oResource) => ODataServices.addServices(oResource))
+  );
+  subscriptions.push(registerCommand('ui5-tools.menu.odata.update', (oResource) => ODataServices.update(oResource)));
 
   await StatusBar.init(subscriptions);
 

@@ -88,6 +88,25 @@ UI5TOOLS_IMPORT_USER=
 UI5TOOLS_IMPORT_PASSWORD=
 ```
 
+#### OData metadata and TypeScript types
+
+- **Add services** (`UI5 Tools: OData > Add services`, also in the context menu of a project folder): lists the services of the Gateway catalog (`/IWFND/CATALOGSERVICE` and the OData V4 catalog) of the system configured in the OData proxy, using its credentials (`.env`) and certificate settings. The first time it asks the folders and language; everything is saved in the `odata` section of the project `ui5-tools.json`:
+
+```json
+{
+  "odata": {
+    "metadataFolder": "webapp/localService",
+    "typesFolder": "@types/odata",
+    "typesNamespace": "{service}",
+    "language": "EN",
+    "services": [{ "name": "ZMY_SRV", "uri": "/sap/opu/odata/sap/ZMY_SRV/" }]
+  }
+}
+```
+
+- **Update metadata and types** (`UI5 Tools: OData > Update metadata and types`): downloads `<metadataFolder>/<service>/metadata.xml` and generates `<typesFolder>/<service>.d.ts`, with a summary of the changes of each service. The types are regenerated automatically when a `metadata.xml` changes (e.g. after a `git pull`). The metadata folder is excluded from the build/deploy.
+- **Generated types**: a global namespace per service (no imports needed), typed as the UI5 OData models deliver the data (OData V2: `Edm.DateTime` → `Date`, `Edm.Time` → `{ ms, __edmType }`, `Edm.Decimal`/`Int64`/`Guid` → `string`, expanded to-many navigations → `{ results: T[] }`), with the `sap:label` as documentation. Names follow odata2ts: entity interfaces, `<Entity>Id` (key), `Editable<Entity>` (create/update payload), `<FunctionImport>Params`, plus `EntitySets` and `FunctionImports` maps by path. Hand-written types can extend them: `interface MyEntity extends ZMY_SRV.MyEntity { STATUS: 'A' | 'B' }`
+
 ### String replacer
 
 - **Default replace patterns** `<% TIMESTAMP %>`, `<% ISODATE %>`, `<% DMY %>`, `<% YMD %>`, `<% MYD %>`

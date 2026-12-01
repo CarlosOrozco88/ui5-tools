@@ -1,6 +1,8 @@
 ## 4.1.0 (unreleased)
 
 - **New feature**: QUnit/OPA tests run in the development server. The resources proxies (CDN, Gateway, Runtime) also serve `test-resources`, used by the QUnit test runner of `qunit-redirect.js`; test pages in TypeScript are transpiled on the fly and live reloaded; the ui5-tools home page (List tab) links the test suite (`test/testsuite.qunit.html`) of each project
+- **New feature**: OData metadata and TypeScript types. `OData > Add services` picks services from the Gateway catalog of the OData proxy system and saves them in the `odata` section of `ui5-tools.json`; `OData > Update metadata and types` downloads each `metadata.xml` and generates a `.d.ts` with a global namespace per service, typed as the UI5 OData models deliver the data (V2 dates as `Date`, `{ results }` navigations...), with `<Entity>Id`, `Editable<Entity>`, `<FunctionImport>Params`, `EntitySets` and `FunctionImports`. Types are regenerated when a `metadata.xml` changes; the metadata folder is excluded from the build
+- Credentials rejected (401) by a SAP system are never sent again in the session by any feature (deployer and OData downloads share the same protection)
 - CDN resources proxy uses the current SAP domains (`ui5.sap.com`, `sdk.openui5.org`) instead of `*.hana.ondemand.com`, which redirect some files (e.g. the QUnit test runner) to them
 - Fixed live-transpiled TypeScript not being served when the URL has query parameters (e.g. `Component.js?v=1`)
 

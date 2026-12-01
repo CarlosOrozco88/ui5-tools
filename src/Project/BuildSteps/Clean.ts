@@ -1,3 +1,4 @@
+import path from 'path';
 import { RelativePattern, Uri, workspace } from 'vscode';
 import Log from '../../Utils/LogVscode';
 
@@ -35,6 +36,16 @@ export default {
       }
     } catch (error: any) {
       throw new Error(error);
+    }
+  },
+
+  /**
+   * Removes development-only folders (e.g. the OData metadata and mock data of localService) from the build
+   */
+  async removePaths(folderPath: string, aRelativePaths: string[]): Promise<void> {
+    for (const sRelativePath of aRelativePaths) {
+      Log.builder(`Clean ${sRelativePath} from ${folderPath}`);
+      await this.folder(path.join(folderPath, sRelativePath));
     }
   },
 

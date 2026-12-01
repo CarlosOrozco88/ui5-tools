@@ -77,6 +77,16 @@
           "command": "ui5-tools.menu.deployer.deployOnly",
           "group": "ui5-tools",
           "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.odata.addServices",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.odata.update",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
         }
       ]
     },
@@ -252,6 +262,22 @@
       {
         "command": "ui5-tools.menu.importer.import",
         "title": "UI5 Tools: Import UI5 project"
+      },
+      {
+        "command": "ui5-tools.odata.addServices",
+        "title": "UI5 Tools: OData > Add services (Gateway catalog)"
+      },
+      {
+        "command": "ui5-tools.odata.update",
+        "title": "UI5 Tools: OData > Update metadata and types"
+      },
+      {
+        "command": "ui5-tools.menu.odata.addServices",
+        "title": "UI5 Tools: OData > Add services"
+      },
+      {
+        "command": "ui5-tools.menu.odata.update",
+        "title": "UI5 Tools: OData > Update metadata and types"
       }
     ],
     "configuration": {
