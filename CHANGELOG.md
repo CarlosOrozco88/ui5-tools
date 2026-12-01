@@ -1,3 +1,20 @@
+## 3.3.0 (unreleased)
+
+- **Breaking**: requires VS Code 1.110 or newer
+- **New feature**: the preload, the minified files and the `-dbg` files are now generated with the UI5 CLI tools (`@ui5/builder` bundler and minifier) instead of `openui5-preload` and terser
+- **New feature**: optional source maps (`ui5-tools.builder.sourceMaps`, disabled by default), from the minified, `-dbg` and preload files back to the TypeScript sources
+- **New feature**: while the server is running, `@ui5/ts-interface-generator` runs in watch mode and generates the `*.gen.d.ts` files of TypeScript controls (`ui5-tools.server.generateTsInterfaces`, enabled by default). It uses the TypeScript installed in the workspace
+- **New feature**: with `ui5-tools.verbose` enabled, every build logs the time spent in each step
+- File watching now uses the VS Code file watcher instead of one `chokidar` watcher per project: less memory, no duplicated watchers on Linux/WSL, honours `files.watcherExclude` and watches every folder of a multi-root workspace
+- TypeScript declaration files (`*.d.ts`) are no longer copied to the build/deploy
+- An empty or malformed XML view/fragment no longer breaks the preload: it is added as plain text and a warning is logged
+- Live-transpiled TypeScript is served as `application/javascript`
+- Fixed per-target OData credentials with the `Other` proxy
+- Warning when the CDN of the configured UI5 version is not available
+- The browser is opened with the VS Code API, so it also works in remote sessions
+- Removed several dependencies replaced by Node.js/VS Code APIs (`open`, `livereload`, `portfinder`, `http-terminator`, `express-timeout-handler`, `dotenv`, `openui5-preload`, `chokidar`...)
+- Dependencies upgrade
+
 ## 3.2.6 (29/09/2026)
 
 - fix: keep -dbg.controller.js files unminified and out of the preload. Thanks to [duszaspc](https://github.com/duszaspc)
