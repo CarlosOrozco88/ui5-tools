@@ -45,6 +45,11 @@ const extensionConfig = {
         exclude: /(node_modules)/,
         use: 'ts-loader',
       },
+      {
+        // import x from 'file?raw': file content as a string (e.g. the livereload browser client)
+        resourceQuery: /raw/,
+        type: 'asset/source',
+      },
     ],
   },
   // infrastructureLogging: {

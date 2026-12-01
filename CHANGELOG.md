@@ -2,6 +2,8 @@
 
 - **Breaking**: requires VS Code 1.110 or newer
 - **New feature**: the preload, the minified files and the `-dbg` files are now generated with the UI5 CLI tools (`@ui5/builder` bundler and minifier) instead of `openui5-preload` and terser
+  - For UI5 1.54 or newer (and 2.x), JavaScript modules are bundled as code with `sap.ui.predefine` (the same format as the UI5 CLI and SAP's own libraries) instead of strings run with `eval` by the UI5 loader: works with a Content Security Policy without `unsafe-eval`, no `executing ... (using eval)` warnings, faster, supports source maps and UI5 2.x (which does not allow string modules). Non-JavaScript resources stay in `sap.ui.require.preload`
+  - UI5 older than 1.54 keeps the previous formats (`jQuery.sap.registerPreloadedModules`, and `library-preload.json` for libraries older than 1.40). The format follows `ui5-tools.ui5Version`, so it must match the UI5 version of the target system
 - **New feature**: optional source maps (`ui5-tools.builder.sourceMaps`, disabled by default), from the minified, `-dbg` and preload files back to the TypeScript sources
 - **New feature**: while the server is running, `@ui5/ts-interface-generator` runs in watch mode and generates the `*.gen.d.ts` files of TypeScript controls (`ui5-tools.server.generateTsInterfaces`, enabled by default). It uses the TypeScript installed in the workspace
 - **New feature**: with `ui5-tools.verbose` enabled, every build logs the time spent in each step
@@ -16,6 +18,7 @@
   - The less of every project is compiled when the development server starts, so the css served is never older than its less
   - Faster: 100ms debounce instead of 500ms
   - Less syntax errors are logged instead of being lost
+- Livereload browser client updated from livereload-js 3.3.2 (vendored file) to 4.0.3, now taken from the npm dependency and bundled (32 KB instead of 145 KB)
 - Livereload sends the URL of the changed file, so the right stylesheet is reloaded; changes in `*.d.ts` files no longer reload the browser
 - File watching now uses the VS Code file watcher instead of one `chokidar` watcher per project: less memory, no duplicated watchers on Linux/WSL, honours `files.watcherExclude` and watches every folder of a multi-root workspace
 - Cachebuster (`ui5-tools.server.cacheBuster`): `sap-ui-cachebuster-info.json` is cached per project and refreshed when its files change, instead of listing every file of the project on every request. When `x.less`/`x.css` or `x.ts`/`x.js` share the served path, the latest date is used

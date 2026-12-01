@@ -1,9 +1,10 @@
 import connectLiveReload, { FileMatcher } from 'connect-livereload';
-import fs from 'fs';
 import http from 'http';
 import https from 'https';
 import path from 'path';
 import { WebSocketServer, WebSocket } from 'ws';
+// browser client of the livereload protocol (livereload-js), bundled as a string
+import liveReloadClient from 'livereload-js/dist/livereload.min.js?raw';
 
 import Utils from '../Utils/ExtensionVscode';
 import Config from '../Utils/ConfigVscode';
@@ -14,7 +15,6 @@ import Finder from '../Project/Finder';
 
 let liveServer: http.Server | https.Server | undefined;
 let liveServerWS: WebSocketServer | undefined;
-let liveReloadScript: Buffer | undefined;
 
 export default {
   liveServerWS: undefined,
@@ -117,9 +117,8 @@ export default {
   /** Request handler of the livereload http(s) server (plain node server, not express): serves the client script */
   serveLiveReloadScript(req: http.IncomingMessage, res: http.ServerResponse): void {
     if (req.url?.startsWith('/livereload.js')) {
-      liveReloadScript ??= fs.readFileSync(path.join(Utils.getExtensionFsPath(), 'static', 'scripts', 'livereload.js'));
       res.writeHead(200, { 'Content-Type': 'text/javascript' });
-      res.end(liveReloadScript);
+      res.end(liveReloadClient);
       return;
     }
     res.writeHead(404);
