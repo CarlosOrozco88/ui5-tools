@@ -58,6 +58,8 @@ export interface ProjectCoverage {
   details: CoverageDetails;
 }
 
+/** ms to collect the errors reported after QUnit finished (unhandled promise rejections) */
+const UNCAUGHT_GRACE = 300;
 const DEFAULT_PAGE = 'resources/sap/ui/test/starter/Test.qunit.html?testsuite={suite}&test={name}';
 
 function log(sText: string, sLevel?: Level) {
@@ -84,6 +86,64 @@ const lastRuns: Map<string, ProjectTestResult> = new Map();
 const partialRuns: WeakSet<ProjectTestResult> = new WeakSet();
 /** runs in progress, by project (never two runs of the same project at once) */
 const running: Map<Ui5Project, Promise<ProjectTestResult | undefined>> = new Map();
+
+/**
+ * Message and stack of an uncaught exception or promise rejection of a page. A rejection with a value that is not an
+ * Error (undefined, a string, an OData error object...) has no description: its value and the place where it was
+ * thrown are shown instead.
+ */
+async function describeException(
+  oBrowser: HeadlessBrowser,
+  oDetails: {
+    text?: string;
+    exception?: { type?: string; subtype?: string; description?: string; value?: unknown; objectId?: string };
+    stackTrace?: { callFrames: Array<{ functionName: string; url: string; lineNumber: number; columnNumber: number }> };
+    url?: string;
+    lineNumber?: number;
+    columnNumber?: number;
+  },
+  sessionId: string
+): Promise<{ message: string; source: string }> {
+  const sText = (oDetails.text ?? 'Uncaught error').replace(/:\s*$/, '');
+  const oException = oDetails.exception;
+  let sStack = '';
+  const aFrames = oDetails.stackTrace?.callFrames ?? [];
+  if (aFrames.length) {
+    sStack = aFrames
+      .map((f) => `    at ${f.functionName || '<anonymous>'} (${f.url}:${f.lineNumber + 1}:${f.columnNumber + 1})`)
+      .join('\n');
+  } else if (oDetails.url) {
+    sStack = `    at ${oDetails.url}:${(oDetails.lineNumber ?? 0) + 1}:${(oDetails.columnNumber ?? 0) + 1}`;
+  }
+  if (oException?.subtype === 'error' && oException.description) {
+    // an Error: its own message and stack
+    const sFirst = oException.description.split('\n')[0];
+    const sMessage = sText.endsWith(sFirst) ? sText : `${sText}: ${sFirst}`;
+    return { message: sMessage, source: oException.description.includes('\n') ? oException.description : sStack };
+  }
+  let sValue: string;
+  if (!oException || oException.type === 'undefined') {
+    sValue = 'undefined (rejected without a reason)';
+  } else if (oException.objectId) {
+    const { result } = await oBrowser
+      .send(
+        'Runtime.callFunctionOn',
+        {
+          objectId: oException.objectId,
+          functionDeclaration:
+            'function () { try { return JSON.stringify(this).slice(0, 300); } catch (e) { return String(this); } }',
+          returnByValue: true,
+        },
+        sessionId,
+        5000
+      )
+      .catch(() => ({ result: { value: oException.description } }));
+    sValue = String(result?.value ?? oException.description ?? oException.type);
+  } else {
+    sValue = JSON.stringify(oException.value) ?? String(oException.description ?? oException.type);
+  }
+  return { message: `${sText}: ${sValue}`, source: sStack };
+}
 
 const TestRunner = {
   /** set by the Testing panel: runs started elsewhere (command, status bar, API) are shown there too */
@@ -352,12 +412,12 @@ const TestRunner = {
       if (sEventSession !== sessionId) {
         return;
       }
-      const oDetails = oParams.exceptionDetails ?? {};
-      const sMessage = oDetails.exception?.description ?? oDetails.text ?? 'Uncaught error';
       aMappings.push(
-        toFailure({ message: String(sMessage).split('\n')[0], source: String(sMessage) }).then((oFailure) => {
-          uncaught.push(oFailure);
-        })
+        describeException(oBrowser, oParams.exceptionDetails ?? {}, sessionId)
+          .then(toFailure)
+          .then((oFailure) => {
+            uncaught.push(oFailure);
+          })
       );
     });
     const offClosed = oBrowser.on('closed', (oParams) => {
@@ -389,6 +449,10 @@ const TestRunner = {
       let oTimer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([pFinished, new Promise((r) => (oTimer = setTimeout(r, iTimeout)))]);
       clearTimeout(oTimer);
+      if (bDone) {
+        // unhandled promise rejections are reported after the task that caused them: a moment for the last ones
+        await new Promise((r) => setTimeout(r, UNCAUGHT_GRACE));
+      }
       if (!bDone && !errors.length) {
         errors.push({
           message: `Timeout: the tests did not finish in ${iTimeout / 1000}s (${tests.length} tests finished)`,

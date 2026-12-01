@@ -586,7 +586,14 @@ const TestExplorer = {
       oRun.passed(oPageItem, oPage.duration);
     }
     for (const oWarning of oPage.warnings ?? []) {
-      oRun.appendOutput(`⚠ ${sProject} › ${oPage.name}: ${oWarning.message}\r\n`);
+      const oLocation = oWarning.location;
+      const sWhere = oLocation
+        ? ` (${path.relative(Utils.getWorkspaceRootPath(), oLocation.file).split(path.sep).join('/')}:${oLocation.line})`
+        : '';
+      oRun.appendOutput(
+        `⚠ ${sProject} › ${oPage.name}: ${oWarning.message}${sWhere}\r\n`,
+        oLocation ? new Location(Uri.file(oLocation.file), new Position(Math.max(oLocation.line - 1, 0), 0)) : undefined
+      );
     }
   },
 
