@@ -3,6 +3,7 @@ import { Disposable, FileSystemWatcher, FileType, RelativePattern, Uri, workspac
 import Menu from '../Menu/Menu';
 import Finder from '../Project/Finder';
 import Ui5Project from '../Project/Ui5Project';
+import Less from '../Project/BuildSteps/Less';
 import LiveServer from '../Server/LiveServer';
 import Projects from '../Server/Projects';
 import StatusBar from '../StatusBar/StatusBar';
@@ -72,6 +73,13 @@ export default {
     return oFound;
   },
 
+  /** Projects (other than oOwner) whose live less compilation imports this less file */
+  findLessDependents(sPath: string, oOwner?: Ui5Project): Array<Ui5Project> {
+    return Less.getLiveDependents(sPath)
+      .map((serverPath) => Finder.ui5Projects.get(serverPath))
+      .filter((oProject): oProject is Ui5Project => !!oProject && oProject !== oOwner);
+  },
+
   isInsideProjectBase(sPath: string) {
     return Array.from(Finder.ui5Projects.values()).some(
       (ui5Project) => ui5Project.fsPathBase !== sPath && isInside(sPath, ui5Project.fsPathBase)
@@ -103,8 +111,11 @@ export default {
     }
 
     const ui5Project = this.findProjectWorking(sPath);
-    if (ui5Project) {
-      await ui5Project.fileChanged(sPath);
+
+    // less files imported by other projects (e.g. shared variables/mixins of a library)
+    const aDependents = path.extname(sPath) === '.less' ? this.findLessDependents(sPath, ui5Project) : [];
+    if (ui5Project || aDependents.length) {
+      await Promise.all([ui5Project, ...aDependents].map((oProject) => oProject?.fileChanged(sPath)));
       return;
     }
 

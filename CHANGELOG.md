@@ -5,6 +5,13 @@
 - **New feature**: optional source maps (`ui5-tools.builder.sourceMaps`, disabled by default), from the minified, `-dbg` and preload files back to the TypeScript sources
 - **New feature**: while the server is running, `@ui5/ts-interface-generator` runs in watch mode and generates the `*.gen.d.ts` files of TypeScript controls (`ui5-tools.server.generateTsInterfaces`, enabled by default). It uses the TypeScript installed in the workspace
 - **New feature**: with `ui5-tools.verbose` enabled, every build logs the time spent in each step
+- Live less (`ui5-tools.builder.buildLess`) improvements:
+  - Saving a less file imported by other projects (e.g. shared variables of a library) recompiles every project that uses it
+  - Only the css files that actually change are written and refreshed, live and without reloading the page (also when there are several css files or `*.css` is excluded in the settings); before, some changes reloaded the whole page or refreshed twice
+  - The less of every project is compiled when the development server starts, so the css served is never older than its less
+  - Faster: 100ms debounce instead of 500ms
+  - Less syntax errors are logged instead of being lost
+- Livereload sends the URL of the changed file, so the right stylesheet is reloaded; changes in `*.d.ts` files no longer reload the browser
 - File watching now uses the VS Code file watcher instead of one `chokidar` watcher per project: less memory, no duplicated watchers on Linux/WSL, honours `files.watcherExclude` and watches every folder of a multi-root workspace
 - TypeScript declaration files (`*.d.ts`) are no longer copied to the build/deploy
 - An empty or malformed XML view/fragment no longer breaks the preload: it is added as plain text and a warning is logged

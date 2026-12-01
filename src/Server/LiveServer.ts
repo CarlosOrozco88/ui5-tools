@@ -11,6 +11,7 @@ import Log from '../Utils/LogVscode';
 import { ServerOptions } from '../Types/Types';
 import { NextFunction, Request, Response } from 'express';
 import Server from './Server';
+import Finder from '../Project/Finder';
 
 let liveServer: http.Server | https.Server | undefined;
 let liveServerWS: WebSocketServer | undefined;
@@ -156,11 +157,32 @@ export default {
     serverApp.use(connLiveReload);
   },
 
+  /**
+   * URL path where the server serves a file of a ui5 project (working or dist folder), so the livereload client
+   * matches exactly the stylesheet to reload. Other paths are returned unchanged.
+   */
+  toUrlPath(sFilePath: string): string {
+    let sUrlPath = sFilePath;
+    let iBestLength = 0;
+    for (const ui5Project of Finder.ui5Projects.values()) {
+      for (const sFolder of [ui5Project.fsPathWorking, ui5Project.fsPathDist]) {
+        const sRelative = path.relative(sFolder, sFilePath);
+        const bInside = sRelative === '' || (!sRelative.startsWith('..') && !path.isAbsolute(sRelative));
+        if (bInside && sFolder.length > iBestLength) {
+          iBestLength = sFolder.length;
+          const sBase = ui5Project.serverPath.endsWith('/') ? ui5Project.serverPath : ui5Project.serverPath + '/';
+          sUrlPath = sBase + sRelative.split(path.sep).join('/');
+        }
+      }
+    }
+    return sUrlPath;
+  },
+
   refresh(sFilePath: string): void {
     if (liveServerWS && Server.isStarted()) {
       const data = JSON.stringify({
         command: 'reload',
-        path: sFilePath,
+        path: this.toUrlPath(sFilePath),
         liveCSS: true,
         liveImg: true,
         originalPath: '',

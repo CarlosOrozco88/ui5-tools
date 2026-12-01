@@ -20,6 +20,7 @@ import { findFreePort, terminateServer } from '../Utils/Net';
 import { ServerParameter, ServerOptions, ServerMode, ServerStatus, Protocols, Level } from '../Types/Types';
 import { timeoutMiddleware } from './Middlewares/Timeout';
 import Finder from '../Project/Finder';
+import type Ui5Project from '../Project/Ui5Project';
 import TsInterfaceGenerator from './TsInterfaceGenerator';
 
 let serverApp: express.Express;
@@ -135,6 +136,7 @@ const Server = {
           Log.server('Started!');
           if (!newConfigParams.bServeProduction) {
             TsInterfaceGenerator.start();
+            Server.compileLess(newConfigParams.ui5Projects);
           }
           const openBrowser = Config.server('openBrowser');
 
@@ -158,6 +160,21 @@ const Server = {
       window.showErrorMessage(sMessage);
       throw new Error(sMessage);
     }
+  },
+
+  /**
+   * Compiles the less files of every project when the server starts (in the background), so the css served is
+   * never older than its less (e.g. edited while the server was stopped). It also records which less files each
+   * project imports, to recompile them when a shared less file changes.
+   */
+  async compileLess(ui5Projects: Ui5Project[]) {
+    if (!Config.builder('buildLess')) {
+      return;
+    }
+    const tStart = performance.now();
+    const aChanged = await Promise.all(ui5Projects.map((ui5Project) => ui5Project.liveLess(false)));
+    const iFiles = aChanged.flat().length;
+    Log.builder(`Less compiled in ${Math.round(performance.now() - tStart)}ms, ${iFiles} files updated`);
   },
 
   getServerOptions() {
