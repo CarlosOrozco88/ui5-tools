@@ -24,7 +24,10 @@ export const SCRIPT = `#!/usr/bin/env node
 //   node ${SCRIPT_PATH} [project|file ...]   tests of the projects (default: projects with uncommitted changes)
 //   node ${SCRIPT_PATH} --all                every project with tests
 //   node ${SCRIPT_PATH} --results [project]  latest results, without running them
-//   node ${SCRIPT_PATH} --hook               Claude Code Stop hook (tests of the changed projects)
+//   node ${SCRIPT_PATH} --update-screenshots ...  also replaces the assert.screenshot baselines that differ
+//                                              (only when a person asked for it: never to make a test pass)
+//   node ${SCRIPT_PATH} --hook               Claude Code Stop hook (tests of the changed projects; never updates
+//                                              screenshot baselines)
 //
 // Exit codes: 0 passed, 1 failed, 3 ui5-tools not available. Hook: 2 when tests fail (Claude goes on to fix them),
 // at most 3 times per turn; UI5_TOOLS_TESTS_HOOK=off disables it.
@@ -175,7 +178,9 @@ async function hook() {
     process.stderr.write(
       result.markdown +
         '\\nThe UI5 tests of the projects you changed fail. Fix the code or the tests (or explain why the change ' +
-        'requires different tests) before finishing.\\n'
+        'requires different tests) before finishing. Screenshot differences: open the actual and diff images to ' +
+        'review them; never update or edit the baselines (test/screenshots) to make a test pass, a person accepts ' +
+        'visual changes.\\n'
     );
     return 2;
   }
@@ -204,7 +209,8 @@ async function cli(args) {
         return 0;
       }
     }
-    const result = await api('POST', '/api/tests/run', { all, projects, files });
+    const updateScreenshots = args.includes('--update-screenshots');
+    const result = await api('POST', '/api/tests/run', { all, projects, files, updateScreenshots });
     console.log(result.markdown);
     return result.failed ? 1 : 0;
   } catch (error) {
@@ -234,6 +240,14 @@ headless browser (VS Code must be open with this workspace).
   OPA5 journeys and page objects for UI flows. OData services are simulated with \`test/mockServer\` (metadata in
   \`localService/\`, optional data in \`localService/<service>/mockdata/<EntitySet>.json\`).
 - Typed OData entities are generated in \`@types/odata\` (global namespace per service, e.g. \`ZMY_SRV.MyEntity\`).
+- Visual regression: \`await assert.screenshot('Area/state', oControl, { threshold })\` in a test (not in hooks: async
+  hooks are not awaited by the QUnit of UI5 1.71) compares the element with its baseline
+  \`<webapp|src>/test/screenshots/<name>.png\` (pixels) and \`.json\` (boxes and computed styles). Render into
+  \`qunit-fixture\` and call \`sap.ui.getCore().applyChanges()\` first. A missing baseline is created (status \`new\`,
+  the test passes): tell the user to review and commit it. On a difference the test fails and the summary lists the
+  layout changes and the images: open \`.ui5-tools/screenshots/<project>/<name>.png\` (actual) and \`.diff.png\` to
+  review them. Never update the baselines (\`--update-screenshots\`, "Tests > Update screenshots") or edit
+  \`test/screenshots\` to make a test pass: if the visual change is intended, ask the user to accept it.
 ${
   bHook
     ? `- A Claude Code Stop hook runs the tests of the projects with uncommitted changes when you finish; if they fail you

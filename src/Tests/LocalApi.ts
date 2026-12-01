@@ -53,7 +53,12 @@ async function readBody(req: http.IncomingMessage): Promise<any> {
 }
 
 /** Projects with tests matching names/namespaces, or containing the files (absolute or relative to the root) */
-async function resolveProjects(oRequest: { projects?: string[]; files?: string[]; all?: boolean }) {
+async function resolveProjects(oRequest: {
+  projects?: string[];
+  files?: string[];
+  all?: boolean;
+  updateScreenshots?: boolean;
+}) {
   const aWithTests = await TestRunner.getTestProjects();
   if (oRequest.all) {
     return aWithTests;
@@ -119,7 +124,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const oKeepAlive = setInterval(() => res.write(' '), 30_000);
     let oBody: object;
     try {
-      const aResults = await TestRunner.runExclusive(aProjects);
+      // a person accepts visual changes: the AI agents hook never sends it
+      const aResults = await TestRunner.runExclusive(aProjects, {
+        updateScreenshots: oRequest.updateScreenshots === true,
+      });
       const oResults: TestResultsFile = {
         version: 1,
         updatedAt: new Date().toISOString(),

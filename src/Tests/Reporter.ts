@@ -23,8 +23,16 @@ export const REPORTER_SCRIPT = `(function () {
   var hook = function (QUnit) {
     if (!QUnit || QUnit.__ui5tools || typeof QUnit.log !== 'function') { return; }
     QUnit.__ui5tools = true;
+    // assert.screenshot (visual regression)
+    var installScreenshot = function () {
+      if (window.__ui5toolsInstallScreenshot) { window.__ui5toolsInstallScreenshot(QUnit); }
+    };
+    installScreenshot();
     var assertions = [];
-    QUnit.begin(function (details) { send('begin', { total: details.totalTests }); });
+    QUnit.begin(function (details) {
+      installScreenshot();
+      send('begin', { total: details.totalTests });
+    });
     QUnit.testStart(function () { assertions = []; });
     QUnit.log(function (details) {
       if (!details.result) {

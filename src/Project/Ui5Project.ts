@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { Progress, Uri, workspace } from 'vscode';
 
@@ -349,7 +350,12 @@ export default class Ui5Project {
         progress?.report({ increment: increment, message: `${folderName} Cleaning files` });
         await Clean.removeLess(this.fsPathDist);
         await Clean.removeTypeDeclarations(this.fsPathDist);
-        await Clean.removePaths(this.fsPathDist, await ODataServices.getBuildExclusions(this));
+        const aExclusions = await ODataServices.getBuildExclusions(this);
+        // assert.screenshot baselines: only for the tests
+        if (fs.existsSync(path.join(this.fsPathDist, 'test', 'screenshots'))) {
+          aExclusions.push(path.join('test', 'screenshots'));
+        }
+        await Clean.removePaths(this.fsPathDist, aExclusions);
         timing('cleanFiles');
         increment = 0;
       }

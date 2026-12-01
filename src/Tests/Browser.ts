@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { WebSocket } from 'ws';
 import Config from '../Utils/ConfigVscode';
+import { RENDERING_FLAGS } from './Screenshots';
 
 /**
  * Installed Chrome/Edge driven through the Chrome DevTools Protocol (CDP) over a WebSocket: no Puppeteer/Playwright
@@ -66,6 +67,8 @@ export class HeadlessBrowser {
 
   /** remote debugging port (for a debugger attached to the same browser) */
   port = 0;
+  /** product and version, e.g. Chrome/158.0.8127.38 */
+  version = '';
 
   /**
    * @param bVisible a normal window instead of headless (debugging)
@@ -86,6 +89,8 @@ export class HeadlessBrowser {
         '--disable-background-timer-throttling',
         '--disable-renderer-backgrounding',
         '--disable-backgrounding-occluded-windows',
+        // the same rendering on every machine (screenshots)
+        ...RENDERING_FLAGS,
         // the development server may use a self-signed certificate (only localhost is opened); a visible browser
         // shows a warning bar with this flag, so only when needed
         ...(bIgnoreCertificates ? ['--ignore-certificate-errors'] : []),
@@ -128,6 +133,9 @@ export class HeadlessBrowser {
       });
     });
     this.socket.on('message', (data) => this.onMessage(data.toString()));
+    this.version = await this.send('Browser.getVersion')
+      .then((o) => String(o.product ?? ''))
+      .catch(() => '');
     // the browser crashed or was closed: nothing pending waits forever
     this.socket.on('close', () => this.rejectPending('The browser connection closed'));
     oProcess.on('exit', () => this.rejectPending('The browser exited'));
@@ -192,9 +200,12 @@ export class HeadlessBrowser {
     return () => this.listeners.get(method)?.delete(fnListener);
   }
 
-  /** New tab with its own session; returns its sessionId and targetId */
+  /**
+   * New page with its own session; returns its sessionId and targetId. Every page gets its own window: a background
+   * tab gets no animation frames nor rendering (screenshots would wait forever)
+   */
   async newPage() {
-    const { targetId } = await this.send('Target.createTarget', { url: 'about:blank' });
+    const { targetId } = await this.send('Target.createTarget', { url: 'about:blank', newWindow: true });
     const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
     return { targetId: targetId as string, sessionId: sessionId as string };
   }

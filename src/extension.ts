@@ -168,6 +168,16 @@ export async function activate(context: ExtensionContext): Promise<void> {
   subscriptions.push(registerCommand('ui5-tools.menu.tests.add', (oResource) => TestScaffold.addTests(oResource)));
   subscriptions.push(registerCommand('ui5-tools.tests.run', () => TestRunner.runCommand()));
   subscriptions.push(registerCommand('ui5-tools.menu.tests.run', (oResource) => TestRunner.runCommand(oResource)));
+  subscriptions.push(
+    registerCommand('ui5-tools.tests.updateScreenshots', () =>
+      TestRunner.runCommand(undefined, { updateScreenshots: true })
+    )
+  );
+  subscriptions.push(
+    registerCommand('ui5-tools.menu.tests.updateScreenshots', (oResource) =>
+      TestRunner.runCommand(oResource, { updateScreenshots: true })
+    )
+  );
   subscriptions.push(registerCommand('ui5-tools.tests.configureAi', () => AiIntegration.configure()));
 
   await StatusBar.init(subscriptions);

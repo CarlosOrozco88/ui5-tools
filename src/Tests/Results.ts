@@ -1,6 +1,7 @@
 import path from 'path';
 import { Uri, workspace } from 'vscode';
 import Utils from '../Utils/ExtensionVscode';
+import type { ScreenshotResult } from './Screenshots';
 
 export type TestStatus = 'passed' | 'failed' | 'skipped' | 'todo';
 
@@ -28,6 +29,8 @@ export interface TestCaseResult {
   status: TestStatus;
   duration: number;
   failures: AssertionFailure[];
+  /** assert.screenshot results of the test */
+  screenshots?: ScreenshotResult[];
 }
 
 export interface TestPageResult {
@@ -111,6 +114,8 @@ function formatLocation(oLocation?: SourceLocation) {
   return `${sFile}:${oLocation.line}:${oLocation.column}`;
 }
 
+const SHOT_ICONS: Record<string, string> = { match: '✓', new: '＋', updated: '↻', diff: '✗', error: '✗' };
+
 function hasValue(sValue?: string) {
   return sValue !== undefined && sValue !== 'null' && sValue !== 'undefined';
 }
@@ -136,10 +141,44 @@ export function toMarkdown(oResults: TestResultsFile): string {
       for (const oTest of oPage.tests.filter((t) => t.status === 'failed')) {
         aLines.push(`- ✗ ${oPage.name} › ${oTest.module} › ${oTest.name}`);
         for (const oFailure of oTest.failures) {
-          aLines.push(`  - ${oFailure.message}${oFailure.location ? ` (${formatLocation(oFailure.location)})` : ''}`);
+          // multi-line messages (e.g. screenshots) stay inside the list item
+          const sMessage = oFailure.message.replace(/\n/g, '\n    ');
+          aLines.push(`  - ${sMessage}${oFailure.location ? ` (${formatLocation(oFailure.location)})` : ''}`);
           if (hasValue(oFailure.expected) || hasValue(oFailure.actual)) {
             aLines.push(`    expected: ${oFailure.expected} · actual: ${oFailure.actual}`);
           }
+        }
+      }
+    }
+    // screenshots that need a look (diffs: open the images)
+    const aShots = oProject.pages.flatMap((oPage) =>
+      oPage.tests.flatMap((oTest) =>
+        (oTest.screenshots ?? [])
+          .filter((oShot) => oShot.status !== 'match' || oShot.warnings.length)
+          .map((oShot) => ({ oPage, oTest, oShot }))
+      )
+    );
+    if (aShots.length) {
+      aLines.push('', '### Screenshots', '');
+      for (const { oPage, oTest, oShot } of aShots) {
+        const sRatio = oShot.diffRatio !== undefined ? `, ${(oShot.diffRatio * 100).toFixed(4)}% pixels differ` : '';
+        aLines.push(
+          `- ${SHOT_ICONS[oShot.status]} ${oShot.status} "${oShot.name}" (${oPage.name} › ${oTest.module} › ${oTest.name})${sRatio}`
+        );
+        aLines.push(
+          `  - baseline: ${oShot.baseline}${oShot.actual ? ` · actual: ${oShot.actual}` : ''}${oShot.diff ? ` · diff: ${oShot.diff}` : ''}`
+        );
+        for (const sLine of (oShot.layoutDiff ?? []).slice(0, 10)) {
+          aLines.push(`  - layout: ${sLine}`);
+        }
+        if ((oShot.layoutDiff?.length ?? 0) > 10) {
+          aLines.push(`  - layout: … ${(oShot.layoutDiff?.length ?? 0) - 10} more in test-results.json`);
+        }
+        if (oShot.status === 'error' && oShot.message) {
+          aLines.push(`  - ${oShot.message.split('\n')[0]}`);
+        }
+        for (const sWarning of oShot.warnings) {
+          aLines.push(`  - warning: ${sWarning}`);
         }
       }
     }

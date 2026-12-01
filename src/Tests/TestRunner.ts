@@ -12,6 +12,7 @@ import Utils from '../Utils/ExtensionVscode';
 import { Level } from '../Types/Types';
 import { HeadlessBrowser } from './Browser';
 import { REPORT_BINDING, REPORTER_SCRIPT } from './Reporter';
+import { getViewport, handleScreenshot, SCREENSHOT_SCRIPT, ScreenshotContext } from './Screenshots';
 import { DEBUG_START_PATH } from '../Server/Middlewares/TestResources';
 import { mapStack } from './StackMapper';
 import { computeCoverage, CoverageDetails, mergeCoverage, ScriptCoverage, summarize } from './Coverage';
@@ -50,6 +51,8 @@ export interface RunOptions {
   coverage?: boolean;
   /** visible browser, pages one by one without timeout, a debugger attached (Testing panel) */
   debug?: boolean;
+  /** assert.screenshot replaces the baselines that differ (never from the AI agents hook) */
+  updateScreenshots?: boolean;
 }
 
 /** Coverage of a project run: summary (saved) and line details (Testing panel, not saved) */
@@ -284,6 +287,8 @@ const TestRunner = {
               coverage: oOptions.coverage,
               debug: oOptions.debug,
               page: oDebugPage,
+              project: ui5Project,
+              updateScreenshots: oOptions.updateScreenshots,
             });
             aPages[iIndex] = oPage;
             oOptions.onPage?.(ui5Project, oPage);
@@ -351,7 +356,13 @@ const TestRunner = {
     iTimeout: number,
     sOrigin: string,
     bProduction: boolean,
-    oPageOptions: { coverage?: boolean; debug?: boolean; page?: { targetId: string; sessionId: string } } = {}
+    oPageOptions: {
+      coverage?: boolean;
+      debug?: boolean;
+      page?: { targetId: string; sessionId: string };
+      project?: Ui5Project;
+      updateScreenshots?: boolean;
+    } = {}
   ): Promise<TestPageResult> {
     const tStart = Date.now();
     const tests: TestCaseResult[] = [];
@@ -364,6 +375,16 @@ const TestRunner = {
     let bDone = false;
     const { targetId, sessionId } = oPageOptions.page ?? (await oBrowser.newPage());
     let sReporterScript: string | undefined;
+    // assert.screenshot of the page
+    const oShots: ScreenshotContext | undefined = oPageOptions.project
+      ? {
+          ui5Project: oPageOptions.project,
+          update: !!oPageOptions.updateScreenshots,
+          browserVersion: oBrowser.version,
+          names: new Set(),
+          results: new Map(),
+        }
+      : undefined;
     let fnFinish: () => void = () => undefined;
     const pFinished = new Promise<void>((resolve) => (fnFinish = resolve));
 
@@ -385,7 +406,14 @@ const TestRunner = {
         return;
       }
       const { type, data } = JSON.parse(oParams.payload);
+      if (type === 'screenshot') {
+        if (oShots) {
+          aMappings.push(handleScreenshot(oBrowser, sessionId, data, oShots));
+        }
+        return;
+      }
       if (type === 'testDone') {
+        const aShots = oShots?.results.get(`${data.module ?? ''}\x1C${data.name ?? ''}`);
         aMappings.push(
           Promise.all((data.assertions ?? []).map(toFailure)).then((failures) => {
             tests.push({
@@ -394,6 +422,7 @@ const TestRunner = {
               status: data.skipped ? 'skipped' : data.todo ? 'todo' : data.failed ? 'failed' : 'passed',
               duration: data.runtime ?? 0,
               failures,
+              ...(aShots?.length ? { screenshots: aShots } : {}),
             });
           })
         );
@@ -433,12 +462,18 @@ const TestRunner = {
 
     let sStatus: TestPageResult['status'];
     try {
+      const oViewport = getViewport();
+      await oBrowser.send(
+        'Emulation.setDeviceMetricsOverride',
+        { width: oViewport.width, height: oViewport.height, deviceScaleFactor: 1, mobile: false },
+        sessionId
+      );
       await oBrowser.send('Runtime.enable', {}, sessionId);
       await oBrowser.send('Page.enable', {}, sessionId);
       await oBrowser.send('Runtime.addBinding', { name: REPORT_BINDING }, sessionId);
       ({ identifier: sReporterScript } = await oBrowser.send(
         'Page.addScriptToEvaluateOnNewDocument',
-        { source: REPORTER_SCRIPT },
+        { source: `${SCREENSHOT_SCRIPT}\n${REPORTER_SCRIPT}` },
         sessionId
       ));
       if (oPageOptions.coverage) {
@@ -536,7 +571,8 @@ const TestRunner = {
   },
 
   /** Command: run the tests of a project (clicked folder or picked), or of every project with tests */
-  async runCommand(oResource?: Uri) {
+  async runCommand(oResource?: Uri, oExtra: { updateScreenshots?: boolean } = {}) {
+    const sTitle = oExtra.updateScreenshots ? 'Update screenshots' : 'Run';
     const aProjects = await TestRunner.getTestProjects();
     if (!aProjects.length) {
       window.showInformationMessage('ui5-tools: no project has tests. Use "Tests > Add tests to project" first.');
@@ -551,7 +587,7 @@ const TestRunner = {
           { label: 'All projects', projects: aProjects },
           ...aProjects.map((p) => ({ label: p.folderName, description: p.namespace, projects: [p] })),
         ],
-        { title: 'ui5-tools > Tests > Run', ignoreFocusOut: true }
+        { title: `ui5-tools > Tests > ${sTitle}`, ignoreFocusOut: true }
       );
       if (!oPicked) {
         return;
@@ -560,16 +596,28 @@ const TestRunner = {
     }
     try {
       const aResults = await window.withProgress(
-        { location: ProgressLocation.Notification, title: 'ui5-tools > Running tests', cancellable: true },
+        {
+          location: ProgressLocation.Notification,
+          title: oExtra.updateScreenshots
+            ? 'ui5-tools > Running tests, updating screenshots'
+            : 'ui5-tools > Running tests',
+          cancellable: true,
+        },
         (progress, token) =>
           TestRunner.runExclusive(aSelected, {
             token,
+            updateScreenshots: oExtra.updateScreenshots,
             onPage: (ui5Project, oPage) => progress.report({ message: `${ui5Project.folderName} › ${oPage.name}` }),
           })
       );
       const iFailed = aResults.reduce((n, r) => n + r.totals.failed, 0);
       const iTests = aResults.reduce((n, r) => n + r.totals.tests, 0);
-      const sMessage = `ui5-tools: ${iTests - iFailed}/${iTests} tests passed${iFailed ? `, ${iFailed} failed` : ''}`;
+      const aShots = aResults.flatMap((r) => r.pages.flatMap((p) => p.tests.flatMap((t) => t.screenshots ?? [])));
+      const iUpdated = aShots.filter((s) => s.status === 'updated' || s.status === 'new').length;
+      const sShots = oExtra.updateScreenshots
+        ? `; ${iUpdated} screenshot baselines created or updated (review them in git)`
+        : '';
+      const sMessage = `ui5-tools: ${iTests - iFailed}/${iTests} tests passed${iFailed ? `, ${iFailed} failed` : ''}${sShots}`;
       if (iFailed) {
         const sShow = 'Show output';
         if ((await window.showErrorMessage(sMessage, sShow)) === sShow) {

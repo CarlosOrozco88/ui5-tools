@@ -138,6 +138,15 @@ const TestExplorer = {
     );
     subscriptions.push(oRunProfile);
 
+    // assert.screenshot: the baselines that differ are replaced (a person accepts the visual change)
+    const oUpdateProfile = controller.createRunProfile(
+      'Run and update screenshots',
+      TestRunProfileKind.Run,
+      (request, token) => TestExplorer.runHandler(request, token, { updateScreenshots: true }),
+      false
+    );
+    subscriptions.push(oUpdateProfile);
+
     const oCoverageProfile = controller.createRunProfile(
       'Run with coverage',
       TestRunProfileKind.Coverage,
@@ -409,7 +418,7 @@ const TestExplorer = {
   async runHandler(
     request: TestRunRequest,
     token: CancellationToken,
-    oMode: { coverage?: boolean; debug?: boolean } = {}
+    oMode: { coverage?: boolean; debug?: boolean; updateScreenshots?: boolean } = {}
   ) {
     if (!controller) {
       return;
@@ -478,7 +487,7 @@ const TestExplorer = {
     request: TestRunRequest,
     oRun: TestRun,
     token: CancellationToken,
-    oMode: { coverage?: boolean; debug?: boolean } = {}
+    oMode: { coverage?: boolean; debug?: boolean; updateScreenshots?: boolean } = {}
   ) {
     const mPlan = TestExplorer.groupRequest(request);
     for (const [sProject, mPages] of mPlan) {
@@ -510,6 +519,7 @@ const TestExplorer = {
         fromPanel: true,
         coverage: oMode.coverage,
         debug: oMode.debug,
+        updateScreenshots: oMode.updateScreenshots,
         tests: bWholeProject ? undefined : aPages,
         query: Object.keys(query).length ? query : undefined,
         onPage: (_project, oPage) => TestExplorer.reportPage(oRun, ui5Project, oProjectItem, oPage, !query[oPage.name]),
@@ -593,6 +603,21 @@ const TestExplorer = {
         `${oPage.status === 'passed' || oPage.status === 'failed' ? '' : ` (${oPage.status})`}` +
         ` in ${(oPage.duration / 1000).toFixed(1)}s\r\n`
     );
+    // screenshots that are not a plain match (the failed ones are also in the test messages)
+    for (const oTest of oPage.tests) {
+      for (const oShot of oTest.screenshots ?? []) {
+        if (oShot.status === 'match' && !oShot.warnings.length) {
+          continue;
+        }
+        const sFiles = [
+          `baseline: ${oShot.baseline}`,
+          ...(oShot.actual ? [`actual: ${oShot.actual}`] : []),
+          ...(oShot.diff ? [`diff: ${oShot.diff}`] : []),
+        ].join(' · ');
+        oRun.appendOutput(`  📷 ${oTest.name} › "${oShot.name}": ${oShot.status} (${sFiles})\r\n`);
+        oShot.warnings.forEach((sWarning) => oRun.appendOutput(`     ⚠ ${sWarning}\r\n`));
+      }
+    }
     for (const oWarning of oPage.warnings ?? []) {
       const oLocation = oWarning.location;
       const sWhere = oLocation

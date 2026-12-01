@@ -97,6 +97,11 @@
           "command": "ui5-tools.menu.tests.run",
           "group": "ui5-tools",
           "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.tests.updateScreenshots",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
         }
       ]
     },
@@ -304,6 +309,14 @@
       {
         "command": "ui5-tools.menu.tests.run",
         "title": "UI5 Tools: Tests > Run tests"
+      },
+      {
+        "command": "ui5-tools.tests.updateScreenshots",
+        "title": "UI5 Tools: Tests > Update screenshots"
+      },
+      {
+        "command": "ui5-tools.menu.tests.updateScreenshots",
+        "title": "UI5 Tools: Tests > Update screenshots"
       },
       {
         "command": "ui5-tools.tests.configureAi",
@@ -644,6 +657,19 @@
           "minimum": 10,
           "description": "Seconds a test page can take before it is reported as a timeout"
         },
+        "ui5-tools.test.viewport": {
+          "type": "string",
+          "default": "1280x1024",
+          "pattern": "^\\d+x\\d+$",
+          "description": "Viewport of the test pages (CSS pixels, device scale factor 1), e.g. 1280x1024. Changing it changes the screenshots: update the baselines"
+        },
+        "ui5-tools.test.screenshotThreshold": {
+          "type": "number",
+          "default": 0.0001,
+          "minimum": 0,
+          "maximum": 1,
+          "description": "assert.screenshot: maximum ratio (0-1) of different pixels, anti-aliasing excluded (a test can set its own threshold)"
+        },
         "ui5-tools.importer.uri": {
           "type": "string",
           "default": "",
@@ -683,6 +709,7 @@
     "@types/express": "5.0.6",
     "@types/less": "3.0.8",
     "@types/node": "22.20.7",
+    "@types/pngjs": "6.0.5",
     "@types/pretty-data": "0.40.3",
     "@types/vscode": "1.110.0",
     "@types/ws": "8.18.2",
@@ -722,6 +749,8 @@
     "marked": "18.3.0",
     "minimatch": "11.0.9",
     "node-html-parser": "9.0.7",
+    "pixelmatch": "8.0.0",
+    "pngjs": "7.0.0",
     "pretty-data": "0.40.0",
     "ui5-nwabap-deployer-core": "1.0.23",
     "ui5-nwabap-deployer-core-v2": "npm:ui5-nwabap-deployer-core@2.2.8",

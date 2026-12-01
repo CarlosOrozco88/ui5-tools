@@ -8,6 +8,7 @@ import Config from '../Utils/ConfigVscode';
 import Log from '../Utils/LogVscode';
 import Utils from '../Utils/ExtensionVscode';
 import { parseUi5Version } from '../Utils/Ui5';
+import { SCREENSHOT_TYPES } from './Screenshots';
 
 /**
  * "Add tests to project": QUnit/OPA5 tests with the UI5 Test Starter, served by ui5-tools at
@@ -646,6 +647,10 @@ export default class AppPage extends Opa5 {
   });
 });
 `;
+    }
+    if (typescript) {
+      // assert.screenshot (visual regression)
+      mFiles['ui5-tools.d.ts'] = SCREENSHOT_TYPES;
     }
     return mFiles;
   },
