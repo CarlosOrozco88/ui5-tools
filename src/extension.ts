@@ -111,4 +111,5 @@ export async function activate(context: ExtensionContext): Promise<void> {
 export function deactivate(): void {
   // stop child processes started by the extension
   TsInterfaceGenerator.stop();
+  Watcher.close();
 }

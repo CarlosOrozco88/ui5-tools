@@ -617,7 +617,6 @@
     "@ui5/ts-interface-generator": "0.12.0",
     "adm-zip": "0.6.1",
     "babel-preset-transform-ui5": "7.11.1",
-    "chokidar": "6.0.0",
     "connect-livereload": "0.6.1",
     "dayjs": "1.11.23",
     "deepmerge": "4.3.1",

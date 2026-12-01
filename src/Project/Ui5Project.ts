@@ -1,8 +1,7 @@
 import path from 'path';
 import { Progress, Uri, workspace } from 'vscode';
-import chokidar, { FSWatcher } from 'chokidar';
 
-import { BuildTasks, Ui5ToolsConfiguration } from '../Types/Types';
+import { BuildTasks, Level, Ui5ToolsConfiguration } from '../Types/Types';
 import Config from '../Utils/ConfigVscode';
 import Finder from './Finder';
 
@@ -18,8 +17,6 @@ import LiveServer from '../Server/LiveServer';
 import Server from '../Server/Server';
 import StatusBar from '../StatusBar/StatusBar';
 import Log from '../Utils/LogVscode';
-import Extension from '../Utils/ExtensionVscode';
-import ConfigVscode from '../Utils/ConfigVscode';
 
 const DEFAULT_TASKS_BUILD: BuildTasks = {
   cleanFolder: true,
@@ -59,7 +56,6 @@ export default class Ui5Project {
   /** Path that contains the deploy files */
   public fsPathDeploy: string;
 
-  private watcher: undefined | FSWatcher;
   private awaiterBuild: NodeJS.Timeout | undefined;
   private awaiterLess: NodeJS.Timeout | undefined;
 
@@ -114,32 +110,9 @@ export default class Ui5Project {
     this.serverPath = props.serverPath;
     this.fsPathDist = props.fsPathDist;
     this.fsPathDeploy = props.fsPathDeploy;
-
-    this.watch();
   }
 
-  watch(): Promise<void> {
-    return new Promise(async (resolve) => {
-      const aIgnored = await ConfigVscode.getExcludedFiles();
-
-      this.watcher = chokidar.watch([this.fsPathWorking], {
-        ignoreInitial: true,
-        ignored: (sPath: string) => {
-          const bIgnore = Extension.excluder(sPath, aIgnored);
-          return bIgnore;
-        },
-        usePolling: false,
-      });
-
-      this.watcher.on('add', (sFilePath) => this.fileChanged(sFilePath));
-      this.watcher.on('change', (sFilePath) => this.fileChanged(sFilePath));
-      this.watcher.on('unlink', (sFilePath) => this.fileChanged(sFilePath));
-      this.watcher.on('ready', () => {
-        resolve();
-      });
-    });
-  }
-
+  /** Called by the workspace watcher (src/Builder/Watcher.ts) for files inside the working folder */
   async fileChanged(pathFileChanged: string) {
     const sPathResolved = path.resolve(pathFileChanged);
     const filename = path.basename(sPathResolved);
@@ -224,9 +197,6 @@ export default class Ui5Project {
     if (this.awaiterBuild) {
       clearTimeout(this.awaiterBuild);
     }
-    this.watcher?.unwatch('*');
-    await this.watcher?.close();
-    delete this.watcher; // = undefined;
   }
 
   async close() {
@@ -259,6 +229,16 @@ export default class Ui5Project {
 
     const sWorkingFolder = this.fsPathWorking;
     const sDestFolder = this.fsPathDist;
+
+    // time spent in each step, logged in verbose mode
+    const aTimings: Array<string> = [];
+    const tStart = performance.now();
+    let tStep = tStart;
+    const timing = (sStep: string) => {
+      const tNow = performance.now();
+      aTimings.push(`${sStep} ${Math.round(tNow - tStep)}ms`);
+      tStep = tNow;
+    };
 
     try {
       let increment = 10 * multiplier;
@@ -304,6 +284,7 @@ export default class Ui5Project {
       if (cleanFolder) {
         progress?.report({ increment: increment, message: `${folderName} Cleaning dist folder` });
         await Clean.folder(sDestFolder);
+        timing('clean');
         increment = 0;
       }
 
@@ -312,6 +293,7 @@ export default class Ui5Project {
       if (copyFolder) {
         progress?.report({ increment: increment, message: `${folderName} Copying files` });
         await Copy.folder(sWorkingFolder, sDestFolder);
+        timing('copy');
         increment = 0;
       }
 
@@ -320,6 +302,7 @@ export default class Ui5Project {
       if (replaceStrings) {
         progress?.report({ increment: increment, message: `${folderName} Replacing strings` });
         await Replacer.strings(sDestFolder);
+        timing('replace');
         increment = 0;
       }
 
@@ -328,6 +311,7 @@ export default class Ui5Project {
       if (compileLess) {
         progress?.report({ increment: increment, message: `${folderName} Compile less to css` });
         await Less.build(this, sDestFolder, sDestFolder);
+        timing('less');
         increment = 0;
       }
 
@@ -337,6 +321,7 @@ export default class Ui5Project {
         progress?.report({ increment: increment, message: `${folderName} Cleaning files` });
         await Clean.removeLess(this.fsPathDist);
         await Clean.removeTypeDeclarations(this.fsPathDist);
+        timing('cleanFiles');
         increment = 0;
       }
 
@@ -344,6 +329,7 @@ export default class Ui5Project {
       increment += 10 * multiplier;
       progress?.report({ increment: increment, message: `${folderName} Transpile ts files` });
       await Typescript.build(sDestFolder, { sourceMaps });
+      timing('typescript');
       increment = 0;
 
       // create dbg files and minify js files (UI5 CLI minifier)
@@ -351,6 +337,7 @@ export default class Ui5Project {
       if (createDebugFiles || compressFiles) {
         progress?.report({ increment: increment, message: `${folderName} Creating dbg files and minifying js` });
         await Minify.build(sDestFolder, { debug: createDebugFiles, minify: compressFiles, sourceMaps });
+        timing('minify');
         increment = 0;
       }
 
@@ -359,6 +346,7 @@ export default class Ui5Project {
       if (compressFiles) {
         progress?.report({ increment: increment, message: `${folderName} Compress files` });
         await Compress.all(sDestFolder);
+        timing('compress');
         increment = 0;
       }
 
@@ -370,10 +358,17 @@ export default class Ui5Project {
           await Preload.clean(this, sDestFolder);
         }
         await Preload.build(this, sDestFolder, sDestFolder, { sourceMaps });
+        timing('preload');
         increment = 0;
       }
 
       // End build
+      if (Config.general('verbose')) {
+        Log.builder(
+          `${this.folderName} built in ${Math.round(performance.now() - tStart)}ms (${aTimings.join(', ')})`,
+          Level.VERBOSE
+        );
+      }
     } catch (error: any) {
       throw new Error(error);
     }
