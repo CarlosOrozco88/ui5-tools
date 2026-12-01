@@ -4,6 +4,7 @@ import Menu from '../Menu/Menu';
 import Finder from '../Project/Finder';
 import Ui5Project from '../Project/Ui5Project';
 import Less from '../Project/BuildSteps/Less';
+import { invalidateCacheBuster } from '../Server/Middlewares/Cachebuster';
 import LiveServer from '../Server/LiveServer';
 import Projects from '../Server/Projects';
 import StatusBar from '../StatusBar/StatusBar';
@@ -91,6 +92,8 @@ export default {
       return;
     }
     const sPath = path.resolve(oUri.fsPath);
+    // before the exclusions: excluded files (e.g. *.css in search.exclude) are served too
+    invalidateCacheBuster(sPath);
     if (this.isExcluded(sPath)) {
       return;
     }
