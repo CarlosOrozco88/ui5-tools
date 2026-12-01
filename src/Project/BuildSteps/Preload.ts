@@ -8,6 +8,7 @@ import { createResource } from '@ui5/fs/resourceFactory';
 // @ts-ignore
 import moduleBundler from '@ui5/builder/processors/bundlers/moduleBundler';
 import Ui5Project from '../Ui5Project';
+import { minifyJson } from './Compress';
 import Config from '../../Utils/ConfigVscode';
 import Log from '../../Utils/LogVscode';
 import { Level } from '../../Types/Types';
@@ -57,7 +58,7 @@ export function selectPreloadFiles(files: string[], patterns: string[]): string[
 
 function minifyNonJs(content: string, fileName: string): string {
   if (fileName.endsWith('.json')) {
-    return JSON.stringify(JSON.parse(content));
+    return minifyJson(content) ?? content;
   }
   if (fileName.endsWith('.xml') && !xmlHtmlPrePattern.test(content)) {
     return prettyData.xmlmin(content, false);

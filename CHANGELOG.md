@@ -22,6 +22,7 @@
 - Livereload sends the URL of the changed file, so the right stylesheet is reloaded; changes in `*.d.ts` files no longer reload the browser
 - File watching now uses the VS Code file watcher instead of one `chokidar` watcher per project: less memory, no duplicated watchers on Linux/WSL, honours `files.watcherExclude` and watches every folder of a multi-root workspace
 - Cachebuster (`ui5-tools.server.cacheBuster`): `sap-ui-cachebuster-info.json` is cached per project and refreshed when its files change, instead of listing every file of the project on every request. When `x.less`/`x.css` or `x.ts`/`x.js` share the served path, the latest date is used
+- Fixed the build compression (`ui5-tools.builder.uglifySources`) changing the content of JSON and CSS strings: e.g. `"{i18n>title} | {i18n>appTitle}"` in a manifest became `"{i18n>title}|{i18n>appTitle}"`, and spaces in CSS strings and `url()` were collapsed. JSON is now minified with `JSON.stringify` and CSS with less (license comments `/*! */` are kept); XML keeps the same minifier as the UI5 CLI
 - TypeScript declaration files (`*.d.ts`) are no longer copied to the build/deploy
 - An empty or malformed XML view/fragment no longer breaks the preload: it is added as plain text and a warning is logged
 - Live-transpiled TypeScript is served as `application/javascript`

@@ -1,9 +1,37 @@
-import { RelativePattern, workspace } from 'vscode';
+import { RelativePattern, Uri, workspace } from 'vscode';
+import less from 'less';
 import Config from '../../Utils/ConfigVscode';
 import Log from '../../Utils/LogVscode';
+import { Level } from '../../Types/Types';
 
+// XML: same minifier as the UI5 CLI bundler (@ui5/builder uses pretty-data's xmlmin), it keeps attributes and texts.
+// JSON and CSS are not minified with pretty-data: its regular expressions change the content of strings
+// (e.g. "{i18n>title} | {i18n>appTitle}" -> "{i18n>title}|{i18n>appTitle}", url("a  b.png") -> url("a b.png")).
 import { pd as prettyData } from 'pretty-data';
 const xmlHtmlPrePattern = /<(?:\w+:)?pre>/;
+
+/** JSON without whitespace, values untouched. Returns undefined if the file is not valid JSON */
+export function minifyJson(content: string): string | undefined {
+  try {
+    return JSON.stringify(JSON.parse(content.replace(/^\uFEFF/, '')));
+  } catch (oError) {
+    return undefined;
+  }
+}
+
+/** CSS minified with less (keeps strings, url(), calc()...). Returns undefined if less cannot parse it */
+export async function minifyCss(content: string, filename?: string): Promise<string | undefined> {
+  try {
+    const output = await less.render(content, { compress: true, filename });
+    return output.css;
+  } catch (oError) {
+    return undefined;
+  }
+}
+
+async function readText(uri: Uri) {
+  return Buffer.from(await workspace.fs.readFile(uri)).toString();
+}
 
 /**
  * Compresses non-javascript files (javascript is minified in the Minify step)
@@ -33,10 +61,12 @@ export default {
       const jsonFiles = await workspace.findFiles(patternJson);
 
       for (const uri of jsonFiles) {
-        const jsonFileRaw = await workspace.fs.readFile(uri);
-
-        const jsFileMinified = prettyData.jsonmin(jsonFileRaw.toString());
-        await workspace.fs.writeFile(uri, Buffer.from(jsFileMinified));
+        const jsonMinified = minifyJson(await readText(uri));
+        if (jsonMinified === undefined) {
+          Log.builder(`${uri.fsPath} is not valid JSON, not compressed`, Level.WARNING);
+          continue;
+        }
+        await workspace.fs.writeFile(uri, Buffer.from(jsonMinified));
       }
     }
   },
@@ -65,10 +95,12 @@ export default {
       const cssFiles = await workspace.findFiles(patternCss);
 
       for (const uri of cssFiles) {
-        const cssFileRaw = await workspace.fs.readFile(uri);
-
-        const cssFileMinified = prettyData.cssmin(cssFileRaw.toString());
-        await workspace.fs.writeFile(uri, Buffer.from(cssFileMinified));
+        const cssMinified = await minifyCss(await readText(uri), uri.fsPath);
+        if (cssMinified === undefined) {
+          Log.builder(`${uri.fsPath} could not be parsed, not compressed`, Level.WARNING);
+          continue;
+        }
+        await workspace.fs.writeFile(uri, Buffer.from(cssMinified));
       }
     }
   },
