@@ -1,4 +1,4 @@
-## 4.0.0 (unreleased)
+## 4.0.0 (01/12/2026)
 
 - **Breaking**: requires VS Code 1.110 or newer
 - **New feature**: the preload, the minified files and the `-dbg` files are now generated with the UI5 CLI tools (`@ui5/builder` bundler and minifier, as `ui5 build`) instead of `openui5-preload` and terser
