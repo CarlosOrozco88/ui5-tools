@@ -44,7 +44,11 @@ export function liveTranspileTypescript(ui5Project: Ui5Project, fnServedPath = (
       const cachedResource = TranspileTypescriptCache.get(fsPathTs);
       let response = cachedResource?.code ?? '';
       if (!cachedResource || stat.mtime > cachedResource.mtime) {
-        const babelified = await Typescript.transpileUri(uriTs, { sourceMaps: 'inline' });
+        // absolute file URI as source: debuggers (VS Code js-debug) map it to the workspace file directly
+        const babelified = await Typescript.transpileUri(uriTs, {
+          sourceMaps: 'inline',
+          sourceFileName: uriTs.toString(),
+        });
         response = babelified?.code ?? '';
         TranspileTypescriptCache.set(fsPathTs, { mtime: stat.mtime, code: response });
         Log.server(`LiveTranspileTypescript: ${fsPathTs} transpiled successfully`, Level.INFO);

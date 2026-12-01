@@ -13,6 +13,7 @@ import { Level } from '../Types/Types';
 import { HeadlessBrowser } from './Browser';
 import { REPORT_BINDING, REPORTER_SCRIPT } from './Reporter';
 import { mapStack } from './StackMapper';
+import { computeCoverage, CoverageDetails, mergeCoverage, ScriptCoverage, summarize } from './Coverage';
 import {
   AssertionFailure,
   ProjectTestResult,
@@ -44,6 +45,16 @@ export interface RunOptions {
   onPage?: (project: Ui5Project, page: TestPageResult) => void;
   /** started from the Testing panel (which reports the pages itself) */
   fromPanel?: boolean;
+  /** collect the line coverage of the application code */
+  coverage?: boolean;
+  /** visible browser, pages one by one without timeout, a debugger attached (Testing panel) */
+  debug?: boolean;
+}
+
+/** Coverage of a project run: summary (saved) and line details (Testing panel, not saved) */
+export interface ProjectCoverage {
+  summary: NonNullable<ProjectTestResult['coverage']>;
+  details: CoverageDetails;
 }
 
 const DEFAULT_PAGE = 'resources/sap/ui/test/starter/Test.qunit.html?testsuite={suite}&test={name}';
@@ -61,6 +72,9 @@ async function exists(fsPath: string) {
   }
 }
 
+/** raw browser coverage of the pages of a run (not saved) */
+const pageCoverage: WeakMap<TestPageResult, ScriptCoverage[]> = new WeakMap();
+
 let statusBarItem: StatusBarItem | undefined;
 let lastResults: TestResultsFile | undefined;
 /** runs in progress, by project (never two runs of the same project at once) */
@@ -69,6 +83,12 @@ const running: Map<Ui5Project, Promise<ProjectTestResult | undefined>> = new Map
 const TestRunner = {
   /** set by the Testing panel: runs started elsewhere (command, status bar, API) are shown there too */
   onExternalRun: undefined as undefined | ((aResults: ProjectTestResult[]) => unknown),
+  /** set by the Testing panel: attaches the VS Code debugger to the browser of a debug run */
+  onDebugBrowser: undefined as undefined | ((port: number, origin: string) => Promise<unknown>),
+  /** set by the Testing panel: the debug run finished */
+  onDebugEnd: undefined as undefined | (() => unknown),
+  /** coverage of the last run with coverage, by project folder name (Testing panel) */
+  lastCoverage: new Map<string, ProjectCoverage>(),
 
   /** testsuite.qunit file of a project (TypeScript or JavaScript), if it has tests */
   async getSuiteFile(ui5Project: Ui5Project): Promise<string | undefined> {
@@ -151,9 +171,15 @@ const TestRunner = {
    */
   async run(aProjects: Ui5Project[], oOptions: RunOptions = {}): Promise<ProjectTestResult[]> {
     const { origin, production } = await TestRunner.ensureServer();
-    const oBrowser = await new HeadlessBrowser().launch();
-    const iParallel = Math.max(1, Number(Config.property('parallel', 'test') ?? 4));
-    const iTimeout = Math.max(10, Number(Config.property('timeout', 'test') ?? 120)) * 1000;
+    const oBrowser = await new HeadlessBrowser().launch(!!oOptions.debug);
+    const iParallel = oOptions.debug ? 1 : Math.max(1, Number(Config.property('parallel', 'test') ?? 4));
+    // debugging: no timeout (the code may be paused at a breakpoint)
+    const iTimeout = oOptions.debug
+      ? 24 * 3600 * 1000
+      : Math.max(10, Number(Config.property('timeout', 'test') ?? 120)) * 1000;
+    if (oOptions.debug) {
+      await TestRunner.onDebugBrowser?.(oBrowser.port, origin);
+    }
     const aResults: ProjectTestResult[] = [];
     const cancel = oOptions.token?.onCancellationRequested(() => oBrowser.close());
     try {
@@ -177,7 +203,10 @@ const TestRunner = {
             if (oOptions.query?.[oTest.name]) {
               sUrl += `${sUrl.includes('?') ? '&' : '?'}${oOptions.query[oTest.name]}`;
             }
-            const oPage = await TestRunner.runPage(oBrowser, oTest.name, sUrl, iTimeout, origin, production);
+            const oPage = await TestRunner.runPage(oBrowser, oTest.name, sUrl, iTimeout, origin, production, {
+              coverage: oOptions.coverage,
+              debug: oOptions.debug,
+            });
             aPages[iIndex] = oPage;
             oOptions.onPage?.(ui5Project, oPage);
           }
@@ -195,11 +224,23 @@ const TestRunner = {
           totals,
           pages,
         };
+        if (oOptions.coverage) {
+          const aDetails = await Promise.all(
+            pages.map((p) => computeCoverage(pageCoverage.get(p) ?? [], origin, production))
+          );
+          const details = mergeCoverage(aDetails);
+          const summary = summarize(details, Utils.getWorkspaceRootPath());
+          oResult.coverage = summary;
+          TestRunner.lastCoverage.set(ui5Project.folderName, { summary, details });
+        }
         aResults.push(oResult);
         TestRunner.logResult(oResult);
       }
     } finally {
       cancel?.dispose();
+      if (oOptions.debug) {
+        TestRunner.onDebugEnd?.();
+      }
       await oBrowser.close();
     }
     if (!oOptions.fromPanel) {
@@ -226,7 +267,8 @@ const TestRunner = {
     sUrl: string,
     iTimeout: number,
     sOrigin: string,
-    bProduction: boolean
+    bProduction: boolean,
+    oPageOptions: { coverage?: boolean; debug?: boolean } = {}
   ): Promise<TestPageResult> {
     const tStart = Date.now();
     const tests: TestCaseResult[] = [];
@@ -234,6 +276,7 @@ const TestRunner = {
     // uncaught errors/rejections: failures only when QUnit did not finish or ran no tests
     const uncaught: AssertionFailure[] = [];
     const warnings: AssertionFailure[] = [];
+    const aCoverage: ScriptCoverage[] = [];
     const aMappings: Promise<void>[] = [];
     let bDone = false;
     const { targetId, sessionId } = await oBrowser.newPage();
@@ -306,12 +349,24 @@ const TestRunner = {
       await oBrowser.send('Page.enable', {}, sessionId);
       await oBrowser.send('Runtime.addBinding', { name: REPORT_BINDING }, sessionId);
       await oBrowser.send('Page.addScriptToEvaluateOnNewDocument', { source: REPORTER_SCRIPT }, sessionId);
+      if (oPageOptions.coverage) {
+        await oBrowser.send('Profiler.enable', {}, sessionId);
+        await oBrowser.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true }, sessionId);
+      }
+      if (oPageOptions.debug) {
+        // the debugger attaches to the new tab (and sets the breakpoints) before the page loads
+        await new Promise((r) => setTimeout(r, 1500));
+      }
       await oBrowser.send('Page.navigate', { url: sUrl }, sessionId);
       await Promise.race([pFinished, new Promise((r) => setTimeout(r, iTimeout))]);
       if (!bDone && !errors.some((e) => e.message === 'The page crashed')) {
         errors.push({
           message: `Timeout: the tests did not finish in ${iTimeout / 1000}s (${tests.length} tests finished)`,
         });
+      }
+      if (oPageOptions.coverage) {
+        const { result } = await oBrowser.send('Profiler.takePreciseCoverage', {}, sessionId);
+        aCoverage.push(...(result as ScriptCoverage[]));
       }
       await Promise.all(aMappings);
       if (bDone && tests.length) {
@@ -337,7 +392,19 @@ const TestRunner = {
       offCrash();
       await oBrowser.closePage(targetId);
     }
-    return { name: sName, url: sUrl, status: sStatus, duration: Date.now() - tStart, tests, errors, warnings };
+    const oPage: TestPageResult = {
+      name: sName,
+      url: sUrl,
+      status: sStatus,
+      duration: Date.now() - tStart,
+      tests,
+      errors,
+      warnings,
+    };
+    if (aCoverage.length) {
+      pageCoverage.set(oPage, aCoverage);
+    }
+    return oPage;
   },
 
   logResult(oResult: ProjectTestResult) {

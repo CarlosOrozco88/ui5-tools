@@ -56,6 +56,8 @@ export interface ProjectTestResult {
   status: 'passed' | 'failed';
   totals: { tests: number; passed: number; failed: number; skipped: number };
   pages: TestPageResult[];
+  /** line coverage of the application code (runs with coverage) */
+  coverage?: { lines: number; covered: number; files: Array<{ file: string; lines: number; covered: number }> };
 }
 
 /** Latest result of every project (a run of some projects keeps the others) */
@@ -119,8 +121,11 @@ export function toMarkdown(oResults: TestResultsFile): string {
   const aLines: string[] = ['# UI5 test results', '', `Updated ${oResults.updatedAt}`, ''];
   for (const oProject of aProjects) {
     const { tests, passed, failed, skipped } = oProject.totals;
+    const sCoverage = oProject.coverage?.lines
+      ? `, coverage ${Math.round((100 * oProject.coverage.covered) / oProject.coverage.lines)}% (${oProject.coverage.covered}/${oProject.coverage.lines} lines)`
+      : '';
     aLines.push(
-      `## ${oProject.status === 'passed' ? '✓' : '✗'} ${oProject.project} — ${passed}/${tests} passed${failed ? `, ${failed} failed` : ''}${skipped ? `, ${skipped} skipped` : ''} (${oProject.finishedAt})`
+      `## ${oProject.status === 'passed' ? '✓' : '✗'} ${oProject.project} — ${passed}/${tests} passed${failed ? `, ${failed} failed` : ''}${skipped ? `, ${skipped} skipped` : ''}${sCoverage} (${oProject.finishedAt})`
     );
     for (const oPage of oProject.pages) {
       for (const oError of oPage.errors) {

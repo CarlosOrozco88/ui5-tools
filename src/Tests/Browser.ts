@@ -63,13 +63,17 @@ export class HeadlessBrowser {
   private pending: Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }> = new Map();
   private listeners: Map<string, Set<EventListener>> = new Map();
 
-  async launch() {
+  /** remote debugging port (for a debugger attached to the same browser) */
+  port = 0;
+
+  /** @param bVisible a normal window instead of headless (debugging) */
+  async launch(bVisible = false) {
     const sExecutable = findBrowser();
     this.userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui5-tools-chrome-'));
     const oProcess = spawn(
       sExecutable,
       [
-        '--headless=new',
+        ...(bVisible ? ['--new-window'] : ['--headless=new']),
         '--remote-debugging-port=0',
         `--user-data-dir=${this.userDataDir}`,
         '--no-first-run',
@@ -105,6 +109,7 @@ export class HeadlessBrowser {
         reject(new Error(`The browser exited (${iCode}): ${sOutput.slice(-300)}`));
       });
     });
+    this.port = Number(new URL(sEndpoint).port);
     this.socket = new WebSocket(sEndpoint, { perMessageDeflate: false });
     await new Promise((resolve, reject) => {
       this.socket?.once('open', resolve);

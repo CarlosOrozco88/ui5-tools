@@ -1,6 +1,11 @@
 import path from 'path';
 import {
   CancellationToken,
+  debug,
+  DebugSession,
+  FileCoverage,
+  StatementCoverage,
+  TestCoverageCount,
   Location,
   Position,
   Range,
@@ -18,6 +23,7 @@ import {
 import Finder from '../Project/Finder';
 import Ui5Project from '../Project/Ui5Project';
 import Log from '../Utils/LogVscode';
+import Utils from '../Utils/ExtensionVscode';
 import { Level } from '../Types/Types';
 import TestRunner, { SuiteTest } from './TestRunner';
 import { AssertionFailure, TestPageResult } from './Results';
@@ -46,6 +52,10 @@ interface StaticTest {
 }
 
 let controller: TestController | undefined;
+const DEBUG_SESSION_NAME = 'UI5 tests (ui5-tools)';
+let debugSession: DebugSession | undefined;
+/** line details of the coverage shown in the panel */
+const coverageDetails: WeakMap<FileCoverage, StatementCoverage[]> = new WeakMap();
 const itemData: WeakMap<TestItem, ItemData> = new WeakMap();
 /** continuous runs: project folder name -> requests */
 const continuous: Map<string, { request: TestRunRequest; token: CancellationToken }[]> = new Map();
@@ -126,6 +136,60 @@ const TestExplorer = {
       true
     );
     subscriptions.push(oRunProfile);
+
+    const oCoverageProfile = controller.createRunProfile(
+      'Run with coverage',
+      TestRunProfileKind.Coverage,
+      (request, token) => TestExplorer.runHandler(request, token, { coverage: true }),
+      true
+    );
+    oCoverageProfile.loadDetailedCoverage = async (_run, oFileCoverage) => coverageDetails.get(oFileCoverage) ?? [];
+    subscriptions.push(oCoverageProfile);
+
+    const oDebugProfile = controller.createRunProfile(
+      'Debug',
+      TestRunProfileKind.Debug,
+      (request, token) => TestExplorer.runHandler(request, token, { debug: true }),
+      true
+    );
+    subscriptions.push(oDebugProfile);
+
+    // debug runs: VS Code debugger (js-debug) attached to the visible browser of the run
+    TestRunner.onDebugBrowser = async (port: number, origin: string) => {
+      const sRoot = Utils.getWorkspaceRootPath();
+      const pStarted = new Promise<DebugSession | undefined>((resolve) => {
+        const oListener = debug.onDidStartDebugSession((oSession) => {
+          if (oSession.configuration.name === DEBUG_SESSION_NAME) {
+            oListener.dispose();
+            resolve(oSession);
+          }
+        });
+        setTimeout(() => {
+          oListener.dispose();
+          resolve(undefined);
+        }, 30000);
+      });
+      const bStarted = await debug.startDebugging(workspace.workspaceFolders?.[0], {
+        type: 'chrome',
+        request: 'attach',
+        name: DEBUG_SESSION_NAME,
+        port,
+        webRoot: sRoot,
+        // the transpiled TypeScript maps to absolute file URIs: no path mapping needed
+        urlFilter: `${origin}/*`,
+        targetSelection: 'automatic',
+      });
+      debugSession = bStarted ? await pStarted : undefined;
+      if (!bStarted) {
+        Log.general('Tests: the VS Code debugger could not attach to the browser', Level.WARNING);
+      }
+    };
+    TestRunner.onDebugEnd = () => {
+      if (debugSession) {
+        debug.stopDebugging(debugSession);
+        debugSession = undefined;
+      }
+    };
   },
 
   getController() {
@@ -340,7 +404,11 @@ const TestExplorer = {
   },
 
   /** Runs the requested items (or everything) through the headless runner and reports to the Testing panel */
-  async runHandler(request: TestRunRequest, token: CancellationToken) {
+  async runHandler(
+    request: TestRunRequest,
+    token: CancellationToken,
+    oMode: { coverage?: boolean; debug?: boolean } = {}
+  ) {
     if (!controller) {
       return;
     }
@@ -350,7 +418,7 @@ const TestExplorer = {
     }
     const oRun = controller.createTestRun(request, undefined, true);
     try {
-      await TestExplorer.execute(request, oRun, token);
+      await TestExplorer.execute(request, oRun, token, oMode);
     } catch (oError: any) {
       oRun.appendOutput(`${oError.message}\r\n`);
       Log.general(`Tests: ${oError.message}`, Level.ERROR);
@@ -404,7 +472,12 @@ const TestExplorer = {
     return mPlan;
   },
 
-  async execute(request: TestRunRequest, oRun: TestRun, token: CancellationToken) {
+  async execute(
+    request: TestRunRequest,
+    oRun: TestRun,
+    token: CancellationToken,
+    oMode: { coverage?: boolean; debug?: boolean } = {}
+  ) {
     const mPlan = TestExplorer.groupRequest(request);
     for (const [sProject, mPages] of mPlan) {
       const ui5Project = (await Finder.getAllUI5ProjectsArray()).find((p) => p.folderName === sProject);
@@ -433,10 +506,15 @@ const TestExplorer = {
       await TestRunner.runExclusive([ui5Project], {
         token,
         fromPanel: true,
+        coverage: oMode.coverage,
+        debug: oMode.debug,
         tests: bWholeProject ? undefined : aPages,
         query: Object.keys(query).length ? query : undefined,
         onPage: (_project, oPage) => TestExplorer.reportPage(oRun, ui5Project, oProjectItem, oPage, !query[oPage.name]),
       });
+      if (oMode.coverage) {
+        TestExplorer.reportCoverage(oRun, sProject);
+      }
     }
   },
 
@@ -507,6 +585,25 @@ const TestExplorer = {
     }
     for (const oWarning of oPage.warnings ?? []) {
       oRun.appendOutput(`⚠ ${sProject} › ${oPage.name}: ${oWarning.message}\r\n`);
+    }
+  },
+
+  /** Line coverage of the last run of a project, in the editor (VS Code coverage API) */
+  reportCoverage(oRun: TestRun, sProject: string) {
+    const oCoverage = TestRunner.lastCoverage.get(sProject);
+    for (const [sFile, mLines] of oCoverage?.details ?? []) {
+      const aStatements = [...mLines.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(
+          ([iLine, iCount]) =>
+            new StatementCoverage(iCount, new Range(iLine - 1, 0, iLine - 1, Number.MAX_SAFE_INTEGER))
+        );
+      const oFileCoverage = new FileCoverage(
+        Uri.file(sFile),
+        new TestCoverageCount(aStatements.filter((st) => Number(st.executed) > 0).length, aStatements.length)
+      );
+      coverageDetails.set(oFileCoverage, aStatements);
+      oRun.addCoverage(oFileCoverage);
     }
   },
 
