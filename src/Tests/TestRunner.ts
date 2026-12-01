@@ -12,6 +12,7 @@ import Utils from '../Utils/ExtensionVscode';
 import { Level } from '../Types/Types';
 import { HeadlessBrowser } from './Browser';
 import { REPORT_BINDING, REPORTER_SCRIPT } from './Reporter';
+import { DEBUG_START_PATH } from '../Server/Middlewares/TestResources';
 import { mapStack } from './StackMapper';
 import { computeCoverage, CoverageDetails, mergeCoverage, ScriptCoverage, summarize } from './Coverage';
 import {
@@ -175,7 +176,10 @@ const TestRunner = {
    */
   async run(aProjects: Ui5Project[], oOptions: RunOptions = {}): Promise<ProjectTestResult[]> {
     const { origin, production } = await TestRunner.ensureServer();
-    const oBrowser = await new HeadlessBrowser().launch(!!oOptions.debug);
+    const oBrowser = await new HeadlessBrowser().launch(
+      !!oOptions.debug,
+      !oOptions.debug || origin.startsWith('https')
+    );
     if (oOptions.token?.isCancellationRequested) {
       await oBrowser.close();
       return [];
@@ -185,7 +189,12 @@ const TestRunner = {
     const iTimeout = oOptions.debug
       ? 24 * 3600 * 1000
       : Math.max(10, Number(Config.property('timeout', 'test') ?? 120)) * 1000;
+    // debugging: every page runs in the tab of the window, where the debugger is attached before the tests load (the
+    // debugger attaches to a tab of the server origin and follows its navigations; new tabs would not be debugged)
+    let oDebugPage: { targetId: string; sessionId: string } | undefined;
     if (oOptions.debug) {
+      oDebugPage = await oBrowser.firstPage();
+      await oBrowser.send('Page.navigate', { url: `${origin}${DEBUG_START_PATH}` }, oDebugPage.sessionId);
       await TestRunner.onDebugBrowser?.(oBrowser.port, origin);
     }
     const aResults: ProjectTestResult[] = [];
@@ -214,6 +223,7 @@ const TestRunner = {
             const oPage = await TestRunner.runPage(oBrowser, oTest.name, sUrl, iTimeout, origin, production, {
               coverage: oOptions.coverage,
               debug: oOptions.debug,
+              page: oDebugPage,
             });
             aPages[iIndex] = oPage;
             oOptions.onPage?.(ui5Project, oPage);
@@ -281,7 +291,7 @@ const TestRunner = {
     iTimeout: number,
     sOrigin: string,
     bProduction: boolean,
-    oPageOptions: { coverage?: boolean; debug?: boolean } = {}
+    oPageOptions: { coverage?: boolean; debug?: boolean; page?: { targetId: string; sessionId: string } } = {}
   ): Promise<TestPageResult> {
     const tStart = Date.now();
     const tests: TestCaseResult[] = [];
@@ -292,7 +302,8 @@ const TestRunner = {
     const aCoverage: ScriptCoverage[] = [];
     const aMappings: Promise<void>[] = [];
     let bDone = false;
-    const { targetId, sessionId } = await oBrowser.newPage();
+    const { targetId, sessionId } = oPageOptions.page ?? (await oBrowser.newPage());
+    let sReporterScript: string | undefined;
     let fnFinish: () => void = () => undefined;
     const pFinished = new Promise<void>((resolve) => (fnFinish = resolve));
 
@@ -365,14 +376,14 @@ const TestRunner = {
       await oBrowser.send('Runtime.enable', {}, sessionId);
       await oBrowser.send('Page.enable', {}, sessionId);
       await oBrowser.send('Runtime.addBinding', { name: REPORT_BINDING }, sessionId);
-      await oBrowser.send('Page.addScriptToEvaluateOnNewDocument', { source: REPORTER_SCRIPT }, sessionId);
+      ({ identifier: sReporterScript } = await oBrowser.send(
+        'Page.addScriptToEvaluateOnNewDocument',
+        { source: REPORTER_SCRIPT },
+        sessionId
+      ));
       if (oPageOptions.coverage) {
         await oBrowser.send('Profiler.enable', {}, sessionId);
         await oBrowser.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true }, sessionId);
-      }
-      if (oPageOptions.debug) {
-        // the debugger attaches to the new tab (and sets the breakpoints) before the page loads
-        await new Promise((r) => setTimeout(r, 1500));
       }
       await oBrowser.send('Page.navigate', { url: sUrl }, sessionId, iTimeout);
       let oTimer: ReturnType<typeof setTimeout> | undefined;
@@ -410,7 +421,16 @@ const TestRunner = {
       offException();
       offCrash();
       offClosed();
-      await oBrowser.closePage(targetId);
+      if (oPageOptions.page) {
+        // reused tab (debugging): the next page gets its own reporter
+        if (sReporterScript) {
+          await oBrowser
+            .send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sReporterScript }, sessionId, 5000)
+            .catch(() => undefined);
+        }
+      } else {
+        await oBrowser.closePage(targetId);
+      }
     }
     const oPage: TestPageResult = {
       name: sName,

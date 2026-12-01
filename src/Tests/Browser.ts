@@ -67,8 +67,11 @@ export class HeadlessBrowser {
   /** remote debugging port (for a debugger attached to the same browser) */
   port = 0;
 
-  /** @param bVisible a normal window instead of headless (debugging) */
-  async launch(bVisible = false) {
+  /**
+   * @param bVisible a normal window instead of headless (debugging)
+   * @param bIgnoreCertificates accept the self-signed certificate of an https development server
+   */
+  async launch(bVisible = false, bIgnoreCertificates = true) {
     const sExecutable = findBrowser();
     this.userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui5-tools-chrome-'));
     const oProcess = spawn(
@@ -83,8 +86,9 @@ export class HeadlessBrowser {
         '--disable-background-timer-throttling',
         '--disable-renderer-backgrounding',
         '--disable-backgrounding-occluded-windows',
-        // the development server may use a self-signed certificate (only localhost is opened)
-        '--ignore-certificate-errors',
+        // the development server may use a self-signed certificate (only localhost is opened); a visible browser
+        // shows a warning bar with this flag, so only when needed
+        ...(bIgnoreCertificates ? ['--ignore-certificate-errors'] : []),
         'about:blank',
       ],
       { stdio: ['ignore', 'ignore', 'pipe'] }
@@ -193,6 +197,17 @@ export class HeadlessBrowser {
     const { targetId } = await this.send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
     return { targetId: targetId as string, sessionId: sessionId as string };
+  }
+
+  /** The tab the browser opened at start, with its own session */
+  async firstPage() {
+    const { targetInfos } = await this.send('Target.getTargets');
+    const oTarget = (targetInfos as Array<{ targetId: string; type: string }>).find((t) => t.type === 'page');
+    if (!oTarget) {
+      return this.newPage();
+    }
+    const { sessionId } = await this.send('Target.attachToTarget', { targetId: oTarget.targetId, flatten: true });
+    return { targetId: oTarget.targetId, sessionId: sessionId as string };
   }
 
   async closePage(targetId: string) {

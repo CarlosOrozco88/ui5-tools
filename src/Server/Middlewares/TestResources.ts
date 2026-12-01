@@ -28,10 +28,19 @@ export function findTestResourcesProject(sFrameworkPath: string): Ui5Project | u
  * The project is looked up on every request, so projects added or removed later are served too.
  * TypeScript tests are transpiled on the fly.
  */
+/** First page of a debug run of the tests: an empty page of the server origin for the debugger to attach to */
+export const DEBUG_START_PATH = '/ui5-tools-debug-start';
+
 export function createTestResourcesMiddleware(bServeProduction = false) {
   const mTypescript: Map<Ui5Project, ReturnType<typeof liveTranspileTypescript>> = new Map();
 
   return function ui5ToolsTestResources(req: Request, res: Response, next: NextFunction) {
+    if (req.path === DEBUG_START_PATH) {
+      res
+        .type('html')
+        .send('<!DOCTYPE html><title>UI5 tests</title><p style="font-family:sans-serif">Starting the debugger…</p>');
+      return;
+    }
     const sFrameworkPath = getFrameworkPath(req.path);
     const ui5Project = sFrameworkPath ? findTestResourcesProject(sFrameworkPath) : undefined;
     if (!sFrameworkPath || !ui5Project) {
