@@ -231,6 +231,7 @@ const TestExplorer = {
     for (const ui5Project of aProjects) {
       await TestExplorer.discoverProject(ui5Project);
     }
+    TestRunner.invalidateStatusBar();
   },
 
   /** Project item with its pages, modules and tests (static discovery) */
@@ -655,9 +656,11 @@ const TestExplorer = {
       clearTimeout(discoverTimers.get(sProject));
       discoverTimers.set(
         sProject,
-        setTimeout(() => {
+        setTimeout(async () => {
           discoverTimers.delete(sProject);
-          TestExplorer.discoverProject(ui5Project);
+          await TestExplorer.discoverProject(ui5Project);
+          // tests added or removed: the status bar shows (or hides) them
+          TestRunner.invalidateStatusBar();
         }, 300)
       );
     }

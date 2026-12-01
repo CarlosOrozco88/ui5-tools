@@ -77,6 +77,10 @@ const pageCoverage: WeakMap<TestPageResult, ScriptCoverage[]> = new WeakMap();
 
 let statusBarItem: StatusBarItem | undefined;
 let lastResults: TestResultsFile | undefined;
+let statusBarProjects: { time: number; projects: Ui5Project[] } | undefined;
+/** latest run of every project in this session, complete or partial (status bar) */
+const lastRuns: Map<string, ProjectTestResult> = new Map();
+const partialRuns: WeakSet<ProjectTestResult> = new WeakSet();
 /** runs in progress, by project (never two runs of the same project at once) */
 const running: Map<Ui5Project, Promise<ProjectTestResult | undefined>> = new Map();
 
@@ -234,6 +238,10 @@ const TestRunner = {
           TestRunner.lastCoverage.set(ui5Project.folderName, { summary, details });
         }
         aResults.push(oResult);
+        lastRuns.set(oResult.project, oResult);
+        if (oOptions.tests || oOptions.filter || oOptions.query) {
+          partialRuns.add(oResult);
+        }
         TestRunner.logResult(oResult);
       }
     } finally {
@@ -255,8 +263,9 @@ const TestRunner = {
     ) {
       // only complete runs are the project status (a single test or page does not replace it)
       lastResults = await saveResults(aResults);
-      TestRunner.updateStatusBar();
     }
+    statusBarProjects = undefined;
+    TestRunner.updateStatusBar();
     return aResults;
   },
 
@@ -508,30 +517,61 @@ const TestRunner = {
     TestRunner.updateStatusBar();
   },
 
-  updateStatusBar() {
-    if (!statusBarItem || !lastResults) {
+  /**
+   * Status bar: always visible when the workspace has tests. Shows the latest run of the project of the active
+   * editor (partial runs too, the results files keep only complete runs), otherwise the saved results of every
+   * project; without results it offers to run them.
+   */
+  /** forget the cached projects with tests (tests added or removed) */
+  invalidateStatusBar() {
+    statusBarProjects = undefined;
+    TestRunner.updateStatusBar();
+  },
+
+  async updateStatusBar() {
+    if (!statusBarItem) {
       return;
     }
-    const aAll = Object.values(lastResults.projects);
-    if (!aAll.length) {
-      statusBarItem.hide();
+    const oItem = statusBarItem;
+    // projects with tests, cached a few seconds (the status bar updates on every editor change)
+    if (!statusBarProjects || Date.now() - statusBarProjects.time > 5000) {
+      statusBarProjects = { time: Date.now(), projects: await TestRunner.getTestProjects() };
+    }
+    const aWithTests = statusBarProjects.projects;
+    if (!aWithTests.length) {
+      oItem.hide();
       return;
     }
     const sActive = window.activeTextEditor?.document.uri.fsPath;
-    const oActiveProject = sActive ? Finder.findUi5ProjectForFsPathSync(sActive) : undefined;
-    const oActive = oActiveProject ? lastResults.projects[oActiveProject.folderName] : undefined;
-    const aShown = oActive ? [oActive] : aAll;
-    const iTests = aShown.reduce((n, r) => n + r.totals.tests, 0);
-    const iFailed = aShown.reduce((n, r) => n + r.totals.failed, 0);
-    statusBarItem.text = `$(beaker) ${iTests - iFailed}${iFailed ? ` $(error) ${iFailed}` : ' $(pass)'}`;
-    statusBarItem.tooltip = `UI5 tests${oActive ? ` of ${oActive.project}` : ''}: ${iTests - iFailed}/${iTests} passed${
-      iFailed ? `, ${iFailed} failed` : ''
-    } (${(oActive ?? aAll[0]).finishedAt}). Click to run them.`;
-    statusBarItem.command = oActiveProject
+    const oFound = sActive ? Finder.findUi5ProjectForFsPathSync(sActive) : undefined;
+    const oActiveProject = oFound && aWithTests.includes(oFound) ? oFound : undefined;
+    const aSaved = Object.values(lastResults?.projects ?? {});
+    const oActive = oActiveProject
+      ? (lastRuns.get(oActiveProject.folderName) ?? lastResults?.projects[oActiveProject.folderName])
+      : undefined;
+    const aShown = oActiveProject ? (oActive ? [oActive] : []) : aSaved;
+
+    oItem.command = oActiveProject
       ? { title: 'Run tests', command: 'ui5-tools.menu.tests.run', arguments: [Uri.file(oActiveProject.fsPathBase)] }
       : 'ui5-tools.tests.run';
-    statusBarItem.backgroundColor = undefined;
-    statusBarItem.show();
+    if (!aShown.length) {
+      oItem.text = '$(beaker) UI5 tests';
+      oItem.tooltip = oActiveProject
+        ? `No results of ${oActiveProject.folderName} yet: click to run its tests`
+        : 'No results yet: click to run the UI5 tests';
+      oItem.show();
+      return;
+    }
+    const iTests = aShown.reduce((n, r) => n + r.totals.tests, 0);
+    const iFailed = aShown.reduce((n, r) => n + r.totals.failed, 0);
+    const bPartial = !!oActive && partialRuns.has(oActive);
+    oItem.text = `$(beaker) ${iTests - iFailed}${iFailed ? ` $(error) ${iFailed}` : ' $(pass)'}`;
+    oItem.tooltip = `UI5 tests${oActive ? ` of ${oActive.project}` : ' (every project)'}${bPartial ? ', last run (some tests only)' : ''}: ${
+      iTests - iFailed
+    }/${iTests} passed${iFailed ? `, ${iFailed} failed` : ''} (${new Date(
+      (oActive ?? aShown[0]).finishedAt
+    ).toLocaleTimeString()}). Click to run ${oActiveProject ? `the tests of ${oActiveProject.folderName}` : 'them'}.`;
+    oItem.show();
   },
 };
 export default TestRunner;
