@@ -274,7 +274,7 @@
         },
         "ui5-tools.ui5Version": {
           "type": "string",
-          "default": "1.71.78",
+          "default": "1.71.82",
           "description": "UI5 library version for CDN proxy in server and build correct preload files"
         },
         "ui5-tools.verbose": {
