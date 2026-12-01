@@ -1,6 +1,7 @@
 import path from 'path';
 import {
   CancellationToken,
+  CancellationTokenSource,
   debug,
   DebugSession,
   FileCoverage,
@@ -680,9 +681,16 @@ const TestExplorer = {
             undefined,
             true
           );
+          // Stop on this run, or turning the continuous run off
+          const oSource = new CancellationTokenSource();
+          const aCancel = [token, oRun.token].map((t) => t.onCancellationRequested(() => oSource.cancel()));
           try {
-            await TestExplorer.execute(request, oRun, token);
+            if (!token.isCancellationRequested) {
+              await TestExplorer.execute(request, oRun, oSource.token);
+            }
           } finally {
+            aCancel.forEach((d) => d.dispose());
+            oSource.dispose();
             oRun.end();
           }
         }

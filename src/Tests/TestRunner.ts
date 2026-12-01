@@ -176,6 +176,10 @@ const TestRunner = {
   async run(aProjects: Ui5Project[], oOptions: RunOptions = {}): Promise<ProjectTestResult[]> {
     const { origin, production } = await TestRunner.ensureServer();
     const oBrowser = await new HeadlessBrowser().launch(!!oOptions.debug);
+    if (oOptions.token?.isCancellationRequested) {
+      await oBrowser.close();
+      return [];
+    }
     const iParallel = oOptions.debug ? 1 : Math.max(1, Number(Config.property('parallel', 'test') ?? 4));
     // debugging: no timeout (the code may be paused at a breakpoint)
     const iTimeout = oOptions.debug
@@ -345,6 +349,10 @@ const TestRunner = {
         })
       );
     });
+    const offClosed = oBrowser.on('closed', (oParams) => {
+      errors.push({ message: oParams.reason });
+      fnFinish();
+    });
     const offCrash = oBrowser.on('Inspector.targetCrashed', (_oParams, sEventSession) => {
       if (sEventSession === sessionId) {
         errors.push({ message: 'The page crashed' });
@@ -366,15 +374,17 @@ const TestRunner = {
         // the debugger attaches to the new tab (and sets the breakpoints) before the page loads
         await new Promise((r) => setTimeout(r, 1500));
       }
-      await oBrowser.send('Page.navigate', { url: sUrl }, sessionId);
-      await Promise.race([pFinished, new Promise((r) => setTimeout(r, iTimeout))]);
-      if (!bDone && !errors.some((e) => e.message === 'The page crashed')) {
+      await oBrowser.send('Page.navigate', { url: sUrl }, sessionId, iTimeout);
+      let oTimer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([pFinished, new Promise((r) => (oTimer = setTimeout(r, iTimeout)))]);
+      clearTimeout(oTimer);
+      if (!bDone && !errors.length) {
         errors.push({
           message: `Timeout: the tests did not finish in ${iTimeout / 1000}s (${tests.length} tests finished)`,
         });
       }
       if (oPageOptions.coverage) {
-        const { result } = await oBrowser.send('Profiler.takePreciseCoverage', {}, sessionId);
+        const { result } = await oBrowser.send('Profiler.takePreciseCoverage', {}, sessionId, 120000);
         aCoverage.push(...(result as ScriptCoverage[]));
       }
       await Promise.all(aMappings);
@@ -399,6 +409,7 @@ const TestRunner = {
       offBinding();
       offException();
       offCrash();
+      offClosed();
       await oBrowser.closePage(targetId);
     }
     const oPage: TestPageResult = {
@@ -491,7 +502,18 @@ const TestRunner = {
 
   /** Runs the projects, waiting for a run of the same project in progress instead of overlapping it */
   async runExclusive(aProjects: Ui5Project[], oOptions: RunOptions = {}) {
-    await Promise.all(aProjects.map((p) => running.get(p)).filter(Boolean));
+    // waiting for the previous run can be cancelled too (Stop)
+    let fnCancelled: () => void = () => undefined;
+    const pCancelled = new Promise<void>((resolve) => (fnCancelled = resolve));
+    const oCancel = oOptions.token?.onCancellationRequested(fnCancelled);
+    if (oOptions.token?.isCancellationRequested) {
+      fnCancelled();
+    }
+    await Promise.race([Promise.all(aProjects.map((p) => running.get(p)).filter(Boolean)), pCancelled]);
+    oCancel?.dispose();
+    if (oOptions.token?.isCancellationRequested) {
+      return [];
+    }
     const pRun = TestRunner.run(aProjects, oOptions);
     aProjects.forEach((p) =>
       running.set(

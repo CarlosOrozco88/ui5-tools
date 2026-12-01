@@ -113,17 +113,35 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
       return;
     }
     Log.general(`Tests: run requested through the local API: ${aProjects.map((p) => p.folderName).join(', ')}`);
-    const aResults = await TestRunner.runExclusive(aProjects);
-    const oResults: TestResultsFile = {
-      version: 1,
-      updatedAt: new Date().toISOString(),
-      projects: Object.fromEntries(aResults.map((r) => [r.project, r])),
-    };
-    send(res, 200, {
-      projects: aResults,
-      failed: aResults.reduce((n, r) => n + r.totals.failed, 0),
-      markdown: toMarkdown(oResults),
-    });
+    // runs can take longer than the clients wait for an answer (Node fetch: 5 minutes): the headers go now and a
+    // space (valid before the JSON) every 30 seconds while the tests run
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+    const oKeepAlive = setInterval(() => res.write(' '), 30_000);
+    let oBody: object;
+    try {
+      const aResults = await TestRunner.runExclusive(aProjects);
+      const oResults: TestResultsFile = {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        projects: Object.fromEntries(aResults.map((r) => [r.project, r])),
+      };
+      oBody = {
+        projects: aResults,
+        failed: aResults.reduce((n, r) => n + r.totals.failed, 0),
+        markdown: toMarkdown(oResults),
+      };
+    } catch (oError: any) {
+      Log.general(`Tests: local API: ${oError.message}`, Level.ERROR);
+      oBody = {
+        projects: [],
+        failed: 1,
+        error: oError.message,
+        markdown: `UI5 tests could not run: ${oError.message}`,
+      };
+    } finally {
+      clearInterval(oKeepAlive);
+    }
+    res.end(JSON.stringify(oBody, undefined, 2));
     return;
   }
   send(res, 404, { error: 'Not found' });

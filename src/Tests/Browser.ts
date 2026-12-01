@@ -62,6 +62,7 @@ export class HeadlessBrowser {
   private nextId = 1;
   private pending: Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }> = new Map();
   private listeners: Map<string, Set<EventListener>> = new Map();
+  private closed = false;
 
   /** remote debugging port (for a debugger attached to the same browser) */
   port = 0;
@@ -112,10 +113,20 @@ export class HeadlessBrowser {
     this.port = Number(new URL(sEndpoint).port);
     this.socket = new WebSocket(sEndpoint, { perMessageDeflate: false });
     await new Promise((resolve, reject) => {
-      this.socket?.once('open', resolve);
-      this.socket?.once('error', reject);
+      const oTimer = setTimeout(() => reject(new Error('Could not connect to the browser')), 30000);
+      this.socket?.once('open', () => {
+        clearTimeout(oTimer);
+        resolve(undefined);
+      });
+      this.socket?.once('error', (oError) => {
+        clearTimeout(oTimer);
+        reject(oError);
+      });
     });
     this.socket.on('message', (data) => this.onMessage(data.toString()));
+    // the browser crashed or was closed: nothing pending waits forever
+    this.socket.on('close', () => this.rejectPending('The browser connection closed'));
+    oProcess.on('exit', () => this.rejectPending('The browser exited'));
     return this;
   }
 
@@ -134,10 +145,37 @@ export class HeadlessBrowser {
     this.listeners.get(oMessage.method)?.forEach((fn) => fn(oMessage.params, oMessage.sessionId));
   }
 
-  send(method: string, params: object = {}, sessionId?: string): Promise<any> {
+  private rejectPending(sReason: string) {
+    if (!this.closed) {
+      this.closed = true;
+      // pseudo event: the pages waiting for their tests stop waiting
+      this.listeners.get('closed')?.forEach((fn) => fn({ reason: sReason }));
+    }
+    this.pending.forEach(({ reject }) => reject(new Error(sReason)));
+    this.pending.clear();
+  }
+
+  /** CDP command; rejected when the browser does not answer in iTimeout ms (hung or dead browser) */
+  send(method: string, params: object = {}, sessionId?: string, iTimeout = 30000): Promise<any> {
+    if (this.closed || !this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error(`The browser is closed (${method})`));
+    }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const oTimer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`The browser did not answer ${method} in ${iTimeout / 1000}s`));
+      }, iTimeout);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(oTimer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(oTimer);
+          reject(e);
+        },
+      });
       this.socket?.send(JSON.stringify({ id, method, params, sessionId }));
     });
   }
@@ -158,12 +196,12 @@ export class HeadlessBrowser {
   }
 
   async closePage(targetId: string) {
-    await this.send('Target.closeTarget', { targetId }).catch(() => undefined);
+    await this.send('Target.closeTarget', { targetId }, undefined, 5000).catch(() => undefined);
   }
 
   async close() {
     try {
-      await Promise.race([this.send('Browser.close'), new Promise((r) => setTimeout(r, 2000))]);
+      await this.send('Browser.close', {}, undefined, 2000);
     } catch (oError) {
       // already closed
     }
@@ -171,8 +209,7 @@ export class HeadlessBrowser {
     if (this.process && this.process.exitCode === null) {
       this.process.kill();
     }
-    this.pending.forEach(({ reject }) => reject(new Error('Browser closed')));
-    this.pending.clear();
+    this.rejectPending('Browser closed');
     try {
       fs.rmSync(this.userDataDir, { recursive: true, force: true });
     } catch (oError) {
