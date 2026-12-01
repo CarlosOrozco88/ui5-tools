@@ -27,7 +27,7 @@ import Log from '../Utils/LogVscode';
 import Utils from '../Utils/ExtensionVscode';
 import { Level } from '../Types/Types';
 import TestRunner, { SuiteTest } from './TestRunner';
-import { AssertionFailure, TestPageResult } from './Results';
+import { AssertionFailure, TestPageResult, totalsOf } from './Results';
 
 /**
  * VS Code Testing panel: project > test page of the suite > QUnit module > test, discovered statically (no browser)
@@ -585,6 +585,14 @@ const TestExplorer = {
     } else if (bWholePage && oPage.status === 'passed') {
       oRun.passed(oPageItem, oPage.duration);
     }
+    // summary of every page: the output is never empty
+    const { tests: iTests, passed: iPassed, failed: iFailed } = totalsOf([oPage]);
+    const sIcon = oPage.status === 'passed' ? '✓' : '✗';
+    oRun.appendOutput(
+      `${sIcon} ${sProject} › ${oPage.name}: ${iPassed}/${iTests} passed${iFailed ? `, ${iFailed} failed` : ''}` +
+        `${oPage.status === 'passed' || oPage.status === 'failed' ? '' : ` (${oPage.status})`}` +
+        ` in ${(oPage.duration / 1000).toFixed(1)}s\r\n`
+    );
     for (const oWarning of oPage.warnings ?? []) {
       const oLocation = oWarning.location;
       const sWhere = oLocation
