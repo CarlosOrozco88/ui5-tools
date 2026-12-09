@@ -328,11 +328,11 @@ Run the command again after updating the extension to refresh them. The script u
 
 ---
 
-- `ui5-tools.menu.builder.build`: Build option in project folder menu (right click)
-- `ui5-tools.menu.deployer.deploy`: Build and deploy option in project folder menu (right click)
-- `ui5-tools.menu.deployer.deployOnly`: Deploy option in project folder menu (right click)
-- `ui5-tools.menu.odata.addServices`, `ui5-tools.menu.odata.update`: OData options in project folder menu (right click)
-- `ui5-tools.menu.tests.add`, `ui5-tools.menu.tests.run`, `ui5-tools.menu.tests.updateScreenshots`: Tests options in project folder menu (right click)
+Right click on a project folder › **UI5 Tools** submenu:
+
+- **Build**, **Build and Deploy**, **Deploy** (`ui5-tools.menu.builder.build`, `ui5-tools.menu.deployer.deploy`, `ui5-tools.menu.deployer.deployOnly`)
+- **Add OData services**, **Update OData metadata and types** (`ui5-tools.menu.odata.addServices`, `ui5-tools.menu.odata.update`)
+- **Add tests**, **Run tests**, **Update screenshots** (`ui5-tools.menu.tests.add`, `ui5-tools.menu.tests.run`, `ui5-tools.menu.tests.updateScreenshots`)
 
 ## Contributors
 

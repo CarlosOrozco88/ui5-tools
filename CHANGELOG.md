@@ -1,5 +1,6 @@
 ## 4.1.1 (unreleased)
 
+- **Improvement**: the options of the project folder context menu are grouped in a **UI5 Tools** submenu (build and deploy, OData, tests) instead of eight entries in the Explorer menu
 - **Improvement**: `Configurator > Uninstall SAPUI5 Runtime` shows the size of every downloaded version and the one in use (`ui5-tools.general.ui5Version`, asking before removing it), newest first, and removes several versions at once, telling the space freed
 
 ## 4.1.0 (09/12/2026)
