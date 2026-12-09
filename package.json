@@ -2,7 +2,7 @@
   "name": "ui5-tools",
   "displayName": "UI5 Tools",
   "description": "Local development tools for UI5",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "publisher": "carlosorozcojimenez",
   "author": "Carlos Orozco Jiménez <carlos.orozco.jimenez@gmail.com>",
   "contributors": [
@@ -75,6 +75,31 @@
         },
         {
           "command": "ui5-tools.menu.deployer.deployOnly",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.odata.addServices",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.odata.update",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.tests.add",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.tests.run",
+          "group": "ui5-tools",
+          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        },
+        {
+          "command": "ui5-tools.menu.tests.updateScreenshots",
           "group": "ui5-tools",
           "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
         }
@@ -252,6 +277,50 @@
       {
         "command": "ui5-tools.menu.importer.import",
         "title": "UI5 Tools: Import UI5 project"
+      },
+      {
+        "command": "ui5-tools.odata.addServices",
+        "title": "UI5 Tools: OData > Add services (Gateway catalog)"
+      },
+      {
+        "command": "ui5-tools.odata.update",
+        "title": "UI5 Tools: OData > Update metadata and types"
+      },
+      {
+        "command": "ui5-tools.menu.odata.addServices",
+        "title": "UI5 Tools: OData > Add services"
+      },
+      {
+        "command": "ui5-tools.menu.odata.update",
+        "title": "UI5 Tools: OData > Update metadata and types"
+      },
+      {
+        "command": "ui5-tools.tests.add",
+        "title": "UI5 Tools: Tests > Add tests to project"
+      },
+      {
+        "command": "ui5-tools.menu.tests.add",
+        "title": "UI5 Tools: Tests > Add tests"
+      },
+      {
+        "command": "ui5-tools.tests.run",
+        "title": "UI5 Tools: Tests > Run tests"
+      },
+      {
+        "command": "ui5-tools.menu.tests.run",
+        "title": "UI5 Tools: Tests > Run tests"
+      },
+      {
+        "command": "ui5-tools.tests.updateScreenshots",
+        "title": "UI5 Tools: Tests > Update screenshots"
+      },
+      {
+        "command": "ui5-tools.menu.tests.updateScreenshots",
+        "title": "UI5 Tools: Tests > Update screenshots"
+      },
+      {
+        "command": "ui5-tools.tests.configureAi",
+        "title": "UI5 Tools: Tests > Configure AI agents (Claude Code)"
       }
     ],
     "configuration": {
@@ -476,9 +545,22 @@
             "**/*.view.xml",
             "**/*.properties",
             "!**/*-dbg.js",
-            "!**/*-dbg.controller.js"
+            "!**/*-dbg.controller.js",
+            "!test/**",
+            "!localService/**"
           ],
           "description": "Array with all patterns to include/exclude in Component-preload.js"
+        },
+        "ui5-tools.builder.excludeFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "test",
+            "localService"
+          ],
+          "markdownDescription": "Folders of the working folder (`webapp`, `src`...) that are not built nor deployed, nor included in the preload: tests and mock data are only for development. In production server mode they are still served from the working folder"
         },
         "ui5-tools.builder.buildLess": {
           "type": "boolean",
@@ -571,6 +653,70 @@
           "default": "Dist Folder",
           "description": "Deploy folder"
         },
+        "ui5-tools.test.browserPath": {
+          "type": "string",
+          "default": "",
+          "description": "Chrome, Chromium or Edge executable used to run the tests headless. Empty: the first one installed"
+        },
+        "ui5-tools.test.parallel": {
+          "type": "number",
+          "default": 4,
+          "minimum": 1,
+          "description": "Test pages run in parallel (tabs of one headless browser)"
+        },
+        "ui5-tools.test.timeout": {
+          "type": "number",
+          "default": 120,
+          "minimum": 10,
+          "description": "Seconds a test page can take before it is reported as a timeout"
+        },
+        "ui5-tools.test.viewport": {
+          "type": "string",
+          "default": "1280x1024",
+          "pattern": "^\\d+x\\d+$",
+          "description": "Viewport of the test pages (CSS pixels, device scale factor 1), e.g. 1280x1024. Changing it changes the screenshots: update the baselines"
+        },
+        "ui5-tools.test.viewports": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "width",
+              "height"
+            ],
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 100
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 100
+              },
+              "mobile": {
+                "type": "boolean",
+                "description": "Mobile emulation (devices of the test suite)"
+              },
+              "touch": {
+                "type": "boolean",
+                "description": "Touch emulation (devices of the test suite)"
+              },
+              "userAgent": {
+                "type": "string",
+                "description": "User agent (devices of the test suite); {chromeVersion} is replaced with the browser version"
+              }
+            }
+          },
+          "markdownDescription": "Viewport and device presets of the tests, added to the built-in `desktop` (1280x1024), `tablet` (1024x768, Android tablet, touch) and `phone` (375x667, Android phone, mobile and touch). Used by `assert.viewport('<name>')` (size only) and by `ui5tools: { devices: ['<name>'] }` in a test of `testsuite.qunit` (user agent, mobile and touch too, so `sap.ui.Device` detects that device). Example: `{ \"wide\": { \"width\": 1920, \"height\": 1080 } }`"
+        },
+        "ui5-tools.test.screenshotThreshold": {
+          "type": "number",
+          "default": 0.0001,
+          "minimum": 0,
+          "maximum": 1,
+          "description": "assert.screenshot: maximum ratio (0-1) of different pixels, anti-aliasing excluded (a test can set its own threshold)"
+        },
         "ui5-tools.importer.uri": {
           "type": "string",
           "default": "",
@@ -610,6 +756,7 @@
     "@types/express": "5.0.6",
     "@types/less": "3.0.8",
     "@types/node": "22.20.7",
+    "@types/pngjs": "6.0.5",
     "@types/pretty-data": "0.40.3",
     "@types/vscode": "1.110.0",
     "@types/ws": "8.18.2",
@@ -630,6 +777,7 @@
   "dependencies": {
     "@babel/core": "7.29.16",
     "@babel/preset-typescript": "7.29.16",
+    "@jridgewell/trace-mapping": "0.3.31",
     "@ui5/builder": "4.3.8",
     "@ui5/fs": "4.0.7",
     "@ui5/ts-interface-generator": "0.12.0",
@@ -648,6 +796,8 @@
     "marked": "18.3.0",
     "minimatch": "11.0.9",
     "node-html-parser": "9.0.7",
+    "pixelmatch": "8.0.0",
+    "pngjs": "7.0.0",
     "pretty-data": "0.40.0",
     "ui5-nwabap-deployer-core": "1.0.23",
     "ui5-nwabap-deployer-core-v2": "npm:ui5-nwabap-deployer-core@2.2.8",

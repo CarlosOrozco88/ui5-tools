@@ -8,11 +8,16 @@ import Log from '../../Utils/LogVscode';
 import Ui5Project from '../../Project/Ui5Project';
 import Server from '../Server';
 
-export function liveTranspileTypescript(ui5Project: Ui5Project) {
+/**
+ * @param ui5Project project of the sources
+ * @param fnServedPath folder the request path is relative to (default: the served folder of the project)
+ */
+export function liveTranspileTypescript(ui5Project: Ui5Project, fnServedPath = () => ui5Project.getServedPath()) {
   const TranspileTypescriptCache: Map<string, { mtime: number; code: string }> = new Map();
 
   return async function ui5ProjectLiveTranspileTypescript(req: Request, res: Response, next: NextFunction) {
-    const sInnerPath = req.originalUrl;
+    // without the query string (e.g. Component.js?v=1)
+    const sInnerPath = req.path;
 
     const bServeProduction = Server.isStartedProduction();
     const bTranspile = sInnerPath.endsWith('.js') && !sInnerPath.endsWith('-preload.js');
@@ -21,7 +26,7 @@ export function liveTranspileTypescript(ui5Project: Ui5Project) {
       next();
       return;
     }
-    const fsServedPath = ui5Project.getServedPath();
+    const fsServedPath = fnServedPath();
     const fsPathJs = path.join(fsServedPath, req.path);
     const fsPathTs = fsPathJs.replace(/\.js$/, '.ts');
     const uriTs = Uri.file(fsPathTs);
@@ -39,7 +44,11 @@ export function liveTranspileTypescript(ui5Project: Ui5Project) {
       const cachedResource = TranspileTypescriptCache.get(fsPathTs);
       let response = cachedResource?.code ?? '';
       if (!cachedResource || stat.mtime > cachedResource.mtime) {
-        const babelified = await Typescript.transpileUri(uriTs, { sourceMaps: 'inline' });
+        // absolute file URI as source: debuggers (VS Code js-debug) map it to the workspace file directly
+        const babelified = await Typescript.transpileUri(uriTs, {
+          sourceMaps: 'inline',
+          sourceFileName: uriTs.toString(),
+        });
         response = babelified?.code ?? '';
         TranspileTypescriptCache.set(fsPathTs, { mtime: stat.mtime, code: response });
         Log.server(`LiveTranspileTypescript: ${fsPathTs} transpiled successfully`, Level.INFO);

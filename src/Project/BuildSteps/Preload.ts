@@ -204,8 +204,9 @@ export default {
     const preloadModuleName = `${namespaceBars}/${isLibrary ? 'library-preload' : 'Component-preload'}`;
     const preloadFileName = path.basename(preloadModuleName) + (format === 'legacy-json' ? '.json' : '.js');
     // debug variants never belong to the preload (as in the UI5 CLI), whatever preloadSrc says
+    // nor the excluded folders (tests, mock data), whatever preloadSrc says
     const files = selectPreloadFiles(listFiles(destPath), preloadSrc).filter(
-      (file) => file !== preloadFileName && !isDebugFilePath(file)
+      (file) => file !== preloadFileName && !isDebugFilePath(file) && !ui5Project.isInExcludedFolder(file)
     );
     if (!files.length) {
       throw new Error(`No files found for preload pattern(s): '${preloadSrc.join("', '")}'`);

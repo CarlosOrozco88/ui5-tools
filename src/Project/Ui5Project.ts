@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { Progress, Uri, workspace } from 'vscode';
 
@@ -13,6 +14,7 @@ import Replacer from './BuildSteps/Replacer';
 import Preload from './BuildSteps/Preload';
 import Minify from './BuildSteps/Minify';
 import Compress from './BuildSteps/Compress';
+import ODataServices from '../OData/ODataServices';
 import LiveServer from '../Server/LiveServer';
 import Server from '../Server/Server';
 import StatusBar from '../StatusBar/StatusBar';
@@ -348,6 +350,16 @@ export default class Ui5Project {
         progress?.report({ increment: increment, message: `${folderName} Cleaning files` });
         await Clean.removeLess(this.fsPathDist);
         await Clean.removeTypeDeclarations(this.fsPathDist);
+        const aExclusions = [
+          ...(await ODataServices.getBuildExclusions(this)),
+          ...this.getExcludedFolders().map((sFolder) => path.join(...sFolder.split('/'))),
+          // assert.screenshot baselines: only for the tests
+          path.join('test', 'screenshots'),
+        ];
+        await Clean.removePaths(
+          this.fsPathDist,
+          [...new Set(aExclusions)].filter((sRelative) => fs.existsSync(path.join(this.fsPathDist, sRelative)))
+        );
         timing('cleanFiles');
         increment = 0;
       }
@@ -401,6 +413,27 @@ export default class Ui5Project {
     }
   }
 
+  /**
+   * Folders of the working folder (posix, relative) left out of the build, the deploy and the preload
+   * (ui5-tools.builder.excludeFolders: test and localService by default)
+   */
+  getExcludedFolders(): string[] {
+    const aFolders = Config.builder('excludeFolders');
+    if (!Array.isArray(aFolders)) {
+      return [];
+    }
+    return aFolders
+      .filter((sFolder): sFolder is string => typeof sFolder === 'string')
+      .map((sFolder) => path.posix.normalize(sFolder.split('\\').join('/')).replace(/^\.\/|\/+$/g, ''))
+      .filter((sFolder) => sFolder && sFolder !== '.' && !sFolder.startsWith('..') && !path.posix.isAbsolute(sFolder));
+  }
+
+  /** Whether a path relative to the working folder (posix) is inside one of the excluded folders */
+  isInExcludedFolder(sRelativePath: string): boolean {
+    const sPath = sRelativePath.replace(/^\/+/, '');
+    return this.getExcludedFolders().some((sFolder) => sPath === sFolder || sPath.startsWith(sFolder + '/'));
+  }
+
   /** Returns the current served fs path */
   getServedPath(bServeProduction = false) {
     const fsServedPath = bServeProduction ? this.fsPathDist : this.fsPathWorking;
@@ -439,6 +472,22 @@ export default class Ui5Project {
 
   isFileInFsPathWorking(sFsFilePath: string) {
     return sFsFilePath.indexOf(this.fsPathWorking) === 0;
+  }
+
+  /**
+   * Server URL of the QUnit test suite of the project (test/testsuite.qunit.html in the working folder), if any,
+   * at test-resources/<namespace path>/ where the project tests are served
+   */
+  async getTestSuiteUrl(): Promise<string | undefined> {
+    const sRelativePath = 'test/testsuite.qunit.html';
+    try {
+      await workspace.fs.stat(Uri.file(path.join(this.fsPathWorking, sRelativePath)));
+    } catch (oError) {
+      return undefined;
+    }
+    // canonical URL (UI5 CLI convention): relative paths of the UI5 Test Starter pages resolve the same everywhere
+    const sBase = this.serverPath.endsWith('/') ? this.serverPath : `${this.serverPath}/`;
+    return `${sBase}test-resources/${this.namespace.split('.').join('/')}/testsuite.qunit.html`;
   }
 
   toJSON() {

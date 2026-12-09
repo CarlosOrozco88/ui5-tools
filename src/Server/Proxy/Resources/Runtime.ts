@@ -1,11 +1,13 @@
-import express from 'express';
+import express, { Express } from 'express';
+import path from 'path';
 import { Uri, workspace } from 'vscode';
 import Ui5Provider from '../../../Configurator/Ui5Provider';
 import { Level, ServerOptions } from '../../../Types/Types';
 import Config from '../../../Utils/ConfigVscode';
 import Log from '../../../Utils/LogVscode';
 import Utils from '../../../Utils/ExtensionVscode';
-import { removeCacheBusterString } from './Middlewares';
+import { getFrameworkPath, isFrameworkPath, removeCacheBusterString } from './Middlewares';
+import CDN from './CDN';
 
 const Runtime = {
   async set({ serverApp }: ServerOptions) {
@@ -34,6 +36,34 @@ const Runtime = {
       }
 
       staticExpress(req, res, next);
+    });
+
+    await Runtime.setTestResources(serverApp, ui5Version);
+  },
+
+  /**
+   * test-resources (e.g. the QUnit test runner used by qunit-redirect.js): from the downloaded runtime when it
+   * contains them, otherwise from the SAPUI5 CDN of the same version
+   */
+  async setTestResources(serverApp: Express, ui5Version: string) {
+    const testResourcesFsPath = path.join(Utils.getRuntimeFsPath(false), 'test-resources');
+    try {
+      await workspace.fs.stat(Uri.file(testResourcesFsPath));
+    } catch (oError) {
+      Log.server(`SAPUI5 ${ui5Version} Runtime has no test-resources, using the CDN for them`);
+      CDN.proxy(serverApp, CDN.getTargetUri('sapui5', ui5Version), (sPath) => {
+        return isFrameworkPath(sPath) && getFrameworkPath(sPath.split('?')[0])?.startsWith('/test-resources/') === true;
+      });
+      return;
+    }
+    const staticTestResources = express.static(testResourcesFsPath, { maxAge: '0', cacheControl: false });
+    serverApp.use(['/test-resources', '/*path/test-resources'], (req, res, next) => {
+      if (!isFrameworkPath(req.originalUrl)) {
+        next();
+        return;
+      }
+      req.url = (getFrameworkPath(req.originalUrl) ?? req.url).slice('/test-resources'.length);
+      staticTestResources(req, res, next);
     });
   },
 

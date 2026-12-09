@@ -3,6 +3,7 @@ import Ui5Provider from '../../../Configurator/Ui5Provider';
 import Config from '../../../Utils/ConfigVscode';
 import Log from '../../../Utils/LogVscode';
 import { ServerOptions } from '../../../Types/Types';
+import { getFrameworkPath, isFrameworkPath } from './Middlewares';
 
 const Gateway = {
   async set({ serverApp }: ServerOptions) {
@@ -21,11 +22,11 @@ const Gateway = {
       serverApp.use(
         createProxyMiddleware({
           pathRewrite(path) {
+            // resources and test-resources of the UI5 version installed in the system
             const basePath = '/sap/public/bc/ui5_ui5/1';
-            const resourcesPath = path.slice(path.indexOf('/resources/'), path.length);
-            return `${basePath}${resourcesPath}`;
+            return `${basePath}${getFrameworkPath(path) ?? path}`;
           },
-          pathFilter: ['/resources/**', '/**/resources/**'],
+          pathFilter: (path) => isFrameworkPath(path),
           headers: {
             'cache-control': 'no-cache',
           },

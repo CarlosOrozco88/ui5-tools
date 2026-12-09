@@ -180,7 +180,29 @@ export enum DeployStatus {
  */
 export type DeployMethod = 'Auto' | 'ABAP Repository' | 'ADT';
 
+/** An OData service of the `odata` section of ui5-tools.json */
+export interface ODataServiceConfig {
+  /** technical service name, also the file names and (by default) the namespace of the types */
+  name: string;
+  /** service path, e.g. /sap/opu/odata/sap/ZMY_SRV/ */
+  uri: string;
+}
+
+/** `odata` section of ui5-tools.json: OData metadata and TypeScript types of the project */
+export interface Ui5ToolsODataConfiguration {
+  /** folder of the metadata files, relative to the project folder (default: <working folder>/localService) */
+  metadataFolder?: string;
+  /** folder of the generated types, relative to the project folder (default: @types/odata) */
+  typesFolder?: string;
+  /** namespace of the generated types, `{service}` is replaced by the service name (default: {service}) */
+  typesNamespace?: string;
+  /** sap-language of the metadata (labels of the generated comments) */
+  language?: string;
+  services: Array<ODataServiceConfig>;
+}
+
 export interface Ui5ToolsConfiguration {
+  odata?: Ui5ToolsODataConfiguration;
   deployer: {
     type: 'Gateway';
     globalDeploy?: boolean;
@@ -188,6 +210,12 @@ export interface Ui5ToolsConfiguration {
     options: DeployOptions;
   };
 }
+
+/** Project data sent to the ui5-tools index page */
+export type Ui5ProjectInfo = ReturnType<Ui5Project['toJSON']> & {
+  /** server URL of test/testsuite.qunit.html, if the project has one */
+  testsuite?: string;
+};
 
 export interface Ui5ToolsData {
   readme: string;
@@ -198,11 +226,11 @@ export interface Ui5ToolsData {
   contributors: Array<any>;
   docs: { aTree: Array<any>; oHashes: Record<string, any> };
   ui5Projects: {
-    all: Array<Ui5Project>;
-    application: Array<Ui5Project>;
-    component: Array<Ui5Project>;
-    library: Array<Ui5Project>;
-    card: Array<Ui5Project>;
+    all: Array<Ui5ProjectInfo>;
+    application: Array<Ui5ProjectInfo>;
+    component: Array<Ui5ProjectInfo>;
+    library: Array<Ui5ProjectInfo>;
+    card: Array<Ui5ProjectInfo>;
   };
   config: WorkspaceConfiguration;
   compatVersion: string;

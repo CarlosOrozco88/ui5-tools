@@ -4,6 +4,8 @@ import Menu from '../Menu/Menu';
 import Finder from '../Project/Finder';
 import Ui5Project from '../Project/Ui5Project';
 import Less from '../Project/BuildSteps/Less';
+import ODataServices from '../OData/ODataServices';
+import TestExplorer from '../Tests/TestExplorer';
 import { invalidateCacheBuster } from '../Server/Middlewares/Cachebuster';
 import LiveServer from '../Server/LiveServer';
 import Projects from '../Server/Projects';
@@ -65,6 +67,18 @@ export default {
     }
   },
 
+  /**
+   * Files the test runner writes (screenshot baselines, results, captures): they must not reload the pages, rebuild or
+   * start continuous test runs (a run writing a baseline would reload its own page or run again)
+   */
+  isGeneratedByTests(sPath: string) {
+    const aParts = sPath.split(path.sep);
+    if (aParts.includes('.ui5-tools')) {
+      return true;
+    }
+    return aParts.some((sPart, i) => sPart === 'test' && aParts[i + 1] === 'screenshots');
+  },
+
   /** Deepest project whose working folder contains the path */
   findProjectWorking(sPath: string): Ui5Project | undefined {
     let oFound: Ui5Project | undefined;
@@ -99,7 +113,7 @@ export default {
     const sPath = path.resolve(oUri.fsPath);
     // before the exclusions: excluded files (e.g. *.css in search.exclude) are served too
     invalidateCacheBuster(sPath);
-    if (this.isExcluded(sPath)) {
+    if (this.isExcluded(sPath) || this.isGeneratedByTests(sPath)) {
       return;
     }
 
@@ -118,7 +132,16 @@ export default {
       }
     }
 
+    if (sEvent !== 'delete' && path.basename(sPath) === 'metadata.xml') {
+      // OData metadata of a configured service: regenerate its TypeScript types
+      ODataServices.onMetadataChanged(sPath);
+    }
+
     const ui5Project = this.findProjectWorking(sPath);
+    if (ui5Project) {
+      // Testing panel: test files rediscover the tree, any file triggers the continuous runs
+      TestExplorer.onProjectFileChanged(ui5Project, sPath);
+    }
 
     // less files imported by other projects (e.g. shared variables/mixins of a library)
     const aDependents = path.extname(sPath) === '.less' ? this.findLessDependents(sPath, ui5Project) : [];

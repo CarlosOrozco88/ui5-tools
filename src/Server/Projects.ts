@@ -3,11 +3,16 @@ import Server from './Server';
 import { cacheBusterIndex, cacheBusterMiddleware } from './Middlewares/Cachebuster';
 import { liveTranspileTypescript } from './Middlewares/LiveTranspileTypescript';
 import Ui5Project from '../Project/Ui5Project';
-import { createStaticMiddleware } from './Middlewares/Static';
+import { createExcludedFoldersMiddleware, createStaticMiddleware } from './Middlewares/Static';
+import { createTestResourcesMiddleware, findTestResourcesProject } from './Middlewares/TestResources';
+import { setProjectTestResourcesResolver } from './Proxy/Resources/Middlewares';
 
 const Projects = {
   async serve(oConfigParams: ServerOptions): Promise<void> {
     const { ui5Projects = [] } = oConfigParams;
+    // tests of every project at .../test-resources/<namespace path>/ (UI5 Test Starter), excluded from the proxies
+    setProjectTestResourcesResolver((sFrameworkPath) => !!findTestResourcesProject(sFrameworkPath));
+    oConfigParams.serverApp.use(createTestResourcesMiddleware(oConfigParams.bServeProduction));
     // Static serve all apps
     for (const ui5Project of ui5Projects) {
       await this.serveProject(ui5Project, oConfigParams);
@@ -20,13 +25,14 @@ const Projects = {
     const ui5ProjectCacheBusterMiddleware = cacheBusterMiddleware();
     const ui5TypeScriptMiddleware = liveTranspileTypescript(ui5Project);
     const ui5StaticMiddleware = createStaticMiddleware(staticPath);
+    const aMiddlewares = [ui5ProjectCacheBusterMiddleware, ui5StaticMiddleware];
+    if (oConfigParams?.bServeProduction) {
+      // tests and mock data are not built: served from the working folder
+      aMiddlewares.push(createExcludedFoldersMiddleware(ui5Project));
+    }
+    aMiddlewares.push(ui5TypeScriptMiddleware);
 
-    oConfigParams?.serverApp?.use(
-      ui5Project.serverPath,
-      ui5ProjectCacheBusterMiddleware,
-      ui5StaticMiddleware,
-      ui5TypeScriptMiddleware
-    );
+    oConfigParams?.serverApp?.use(ui5Project.serverPath, ...aMiddlewares);
     const bCacheBuster = Server.isCachebusterOn();
     if (bCacheBuster) {
       const ui5ProjectCacheBusterIndex = cacheBusterIndex(ui5Project);
