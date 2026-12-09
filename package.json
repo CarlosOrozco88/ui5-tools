@@ -2,7 +2,7 @@
   "name": "ui5-tools",
   "displayName": "UI5 Tools",
   "description": "Local development tools for UI5",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "publisher": "carlosorozcojimenez",
   "author": "Carlos Orozco Jiménez <carlos.orozco.jimenez@gmail.com>",
   "contributors": [
@@ -61,47 +61,86 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "submenus": [
+      {
+        "id": "ui5-tools.explorer",
+        "label": "UI5 Tools"
+      }
+    ],
     "menus": {
       "explorer/context": [
         {
-          "command": "ui5-tools.menu.builder.build",
+          "submenu": "ui5-tools.explorer",
           "group": "ui5-tools",
           "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+        }
+      ],
+      "ui5-tools.explorer": [
+        {
+          "command": "ui5-tools.menu.builder.build",
+          "group": "1_build@1"
         },
         {
           "command": "ui5-tools.menu.deployer.deploy",
-          "group": "ui5-tools",
-          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+          "group": "1_build@2"
         },
         {
           "command": "ui5-tools.menu.deployer.deployOnly",
-          "group": "ui5-tools",
-          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+          "group": "1_build@3"
         },
         {
           "command": "ui5-tools.menu.odata.addServices",
-          "group": "ui5-tools",
-          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+          "group": "2_odata@1"
         },
         {
           "command": "ui5-tools.menu.odata.update",
-          "group": "ui5-tools",
-          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+          "group": "2_odata@2"
         },
         {
           "command": "ui5-tools.menu.tests.add",
-          "group": "ui5-tools",
-          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+          "group": "3_tests@1"
         },
         {
           "command": "ui5-tools.menu.tests.run",
-          "group": "ui5-tools",
-          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+          "group": "3_tests@2"
         },
         {
           "command": "ui5-tools.menu.tests.updateScreenshots",
-          "group": "ui5-tools",
-          "when": "explorerResourceIsFolder && resourcePath in ui5-tools:resourcesPath"
+          "group": "3_tests@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ui5-tools.menu.builder.build",
+          "when": "false"
+        },
+        {
+          "command": "ui5-tools.menu.deployer.deploy",
+          "when": "false"
+        },
+        {
+          "command": "ui5-tools.menu.deployer.deployOnly",
+          "when": "false"
+        },
+        {
+          "command": "ui5-tools.menu.odata.addServices",
+          "when": "false"
+        },
+        {
+          "command": "ui5-tools.menu.odata.update",
+          "when": "false"
+        },
+        {
+          "command": "ui5-tools.menu.tests.add",
+          "when": "false"
+        },
+        {
+          "command": "ui5-tools.menu.tests.run",
+          "when": "false"
+        },
+        {
+          "command": "ui5-tools.menu.tests.updateScreenshots",
+          "when": "false"
         }
       ]
     },
@@ -260,15 +299,15 @@
       },
       {
         "command": "ui5-tools.menu.builder.build",
-        "title": "UI5 Tools: Build"
+        "title": "Build"
       },
       {
         "command": "ui5-tools.menu.deployer.deploy",
-        "title": "UI5 Tools: Build and Deploy"
+        "title": "Build and Deploy"
       },
       {
         "command": "ui5-tools.menu.deployer.deployOnly",
-        "title": "UI5 Tools: Deploy"
+        "title": "Deploy"
       },
       {
         "command": "ui5-tools.general.showOutput",
@@ -288,11 +327,11 @@
       },
       {
         "command": "ui5-tools.menu.odata.addServices",
-        "title": "UI5 Tools: OData > Add services"
+        "title": "Add OData services"
       },
       {
         "command": "ui5-tools.menu.odata.update",
-        "title": "UI5 Tools: OData > Update metadata and types"
+        "title": "Update OData metadata and types"
       },
       {
         "command": "ui5-tools.tests.add",
@@ -300,7 +339,7 @@
       },
       {
         "command": "ui5-tools.menu.tests.add",
-        "title": "UI5 Tools: Tests > Add tests"
+        "title": "Add tests"
       },
       {
         "command": "ui5-tools.tests.run",
@@ -308,7 +347,7 @@
       },
       {
         "command": "ui5-tools.menu.tests.run",
-        "title": "UI5 Tools: Tests > Run tests"
+        "title": "Run tests"
       },
       {
         "command": "ui5-tools.tests.updateScreenshots",
@@ -316,7 +355,7 @@
       },
       {
         "command": "ui5-tools.menu.tests.updateScreenshots",
-        "title": "UI5 Tools: Tests > Update screenshots"
+        "title": "Update screenshots"
       },
       {
         "command": "ui5-tools.tests.configureAi",

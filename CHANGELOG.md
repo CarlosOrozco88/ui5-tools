@@ -1,3 +1,8 @@
+## 4.1.1 (09/12/2026)
+
+- **Improvement**: the options of the project folder context menu are grouped in a **UI5 Tools** submenu (build and deploy, OData, tests) instead of eight entries in the Explorer menu
+- **Improvement**: `Configurator > Uninstall SAPUI5 Runtime` shows the size of every downloaded version and the one in use (`ui5-tools.general.ui5Version`, asking before removing it), newest first, and removes several versions at once, telling the space freed
+
 ## 4.1.0 (09/12/2026)
 
 - **Improvement**: the build no longer includes the tests and the mock data: `ui5-tools.builder.excludeFolders` (`test` and `localService` by default) leaves those folders of the working folder out of the dist folder, the deploy and `Component-preload.js` (the default `preloadSrc` also excludes them: before, every `test/**/*.js` was bundled in the preload). In production server mode they are served from the working folder
