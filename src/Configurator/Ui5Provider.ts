@@ -6,7 +6,7 @@ import {
   ProgressLocation,
   ViewColumn,
   WebviewPanel,
-  FileType,
+  QuickPickItem,
 } from 'vscode';
 import { HTMLElement, parse } from 'node-html-parser';
 import AdmZip from 'adm-zip';
@@ -23,6 +23,49 @@ import Fetch from '../Utils/Fetch';
 import { getRuntimeUrl, getUi5Versions, parseUi5Version } from '../Utils/Ui5';
 
 let panelLicence: WebviewPanel | undefined;
+
+/** Disk usage of a folder (sum of the file sizes), 0 if it cannot be read */
+async function folderSize(fsPath: string): Promise<number> {
+  let iSize = 0;
+  try {
+    const aEntries = await fs.promises.readdir(fsPath, { recursive: true, withFileTypes: true });
+    for (const oEntry of aEntries) {
+      if (oEntry.isFile()) {
+        try {
+          iSize += (await fs.promises.stat(path.join(oEntry.parentPath, oEntry.name))).size;
+        } catch {
+          // removed meanwhile
+        }
+      }
+    }
+  } catch {
+    return iSize;
+  }
+  return iSize;
+}
+
+function formatSize(iBytes: number): string {
+  if (iBytes >= 1024 ** 3) {
+    return `${(iBytes / 1024 ** 3).toFixed(1)} GB`;
+  }
+  if (iBytes >= 1024 ** 2) {
+    return `${Math.round(iBytes / 1024 ** 2)} MB`;
+  }
+  return `${Math.round(iBytes / 1024)} KB`;
+}
+
+/** Newest version first (1.120.3 before 1.71.82), non-numeric names last */
+function compareVersionsDesc(sA: string, sB: string): number {
+  const aA = sA.split('.').map(Number);
+  const aB = sB.split('.').map(Number);
+  for (let i = 0; i < Math.max(aA.length, aB.length); i++) {
+    const iDiff = (aB[i] || 0) - (aA[i] || 0);
+    if (iDiff) {
+      return Number.isNaN(iDiff) ? sA.localeCompare(sB) : iDiff;
+    }
+  }
+  return 0;
+}
 
 export default {
   async wizard() {
@@ -535,74 +578,100 @@ export default {
   },
 
   async uninstallRuntimeWizard() {
-    const quickpick = await window.createQuickPick();
-    quickpick.title = 'ui5-tools > Configurator: Uninstall SAPUI5 Runtime';
     Log.configurator(`Uninstall SAPUI5 Runtime`);
     const fsPathRuntimeBase = Utils.getRuntimeFsPathBase();
-    const uriFsPathRuntimeBase = Uri.file(fsPathRuntimeBase);
+    let aVersions: string[] = [];
     try {
-      const aFoldersFiles = await workspace.fs.readDirectory(uriFsPathRuntimeBase);
-      const aFolders = aFoldersFiles.filter(({ 1: fileType }) => {
-        return fileType === FileType.Directory;
-      });
-      const aOptions = aFolders.map(([name]) => {
-        return { label: name, description: '' };
-      });
-      if (!aOptions.length) {
-        throw new Error('No SAPUI5 runtime versions installed');
-      }
-      if (aOptions.length > 1) {
-        aOptions.unshift({
-          label: 'ALL',
-          description: 'Remove all SAPUI5 versions',
-        });
-      }
-      quickpick.items = aOptions;
-      quickpick.placeholder = 'Select SAPUI5 version to uninstall';
-      quickpick.ignoreFocusOut = true;
-      quickpick.step = 1;
-      quickpick.totalSteps = 1;
-      quickpick.canSelectMany = false;
-      quickpick.onDidAccept(async () => {
-        if (quickpick.selectedItems.length) {
-          const value = quickpick.selectedItems[0].label;
-          const folder = aFolders.find(([name]) => {
-            return name === value;
-          });
-          if (folder) {
-            const [name] = folder;
-            await this.uninstallUi5Runtime(name);
-          } else if (value === 'ALL') {
-            Log.configurator(`Uninstall SAPUI5 Runtime: Uninstall all SAPUI5 versions`);
-            try {
-              for (let i = 0; i < aFolders.length; i++) {
-                const [name] = aFolders[i];
-                await this.uninstallUi5Runtime(name);
-              }
-
-              const sMessage = Log.configurator(
-                `Uninstall SAPUI5 Runtime: all SAPUI5 runtime versions uninstalled successfully`
-              );
-              window.showInformationMessage(sMessage);
-            } catch (oError) {
-              const sMessage = Log.configurator(
-                `Uninstall SAPUI5 Runtime: unable to uninstall SAPUI5 Runtime`,
-                Level.ERROR
-              );
-              window.showErrorMessage(sMessage);
-            }
-          }
-        }
-        quickpick.hide();
-      });
-      quickpick.show();
-    } catch (oError) {
+      aVersions = (await fs.promises.readdir(fsPathRuntimeBase, { withFileTypes: true }))
+        .filter((oEntry) => oEntry.isDirectory())
+        .map((oEntry) => oEntry.name);
+    } catch {
+      // no runtime folder yet
+    }
+    if (!aVersions.length) {
       const sMessage = Log.configurator(`Uninstall SAPUI5 Runtime: no SAPUI5 runtime versions installed`);
       window.showInformationMessage(sMessage);
+      return;
     }
+    aVersions.sort(compareVersionsDesc);
+    const sConfigured = String(Config.general('ui5Version') ?? '');
+
+    const quickpick = window.createQuickPick<QuickPickItem & { version: string; size?: number }>();
+    quickpick.title = 'ui5-tools > Configurator: Uninstall SAPUI5 Runtime';
+    quickpick.placeholder = 'Select the SAPUI5 versions to uninstall';
+    quickpick.canSelectMany = true;
+    quickpick.ignoreFocusOut = true;
+    quickpick.matchOnDescription = true;
+    const toItem = (sVersion: string, iSize?: number) => ({
+      version: sVersion,
+      size: iSize,
+      label: sVersion,
+      description: [
+        iSize === undefined ? 'calculating size…' : formatSize(iSize),
+        sVersion === sConfigured ? 'in use (ui5-tools.general.ui5Version)' : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    });
+    quickpick.items = aVersions.map((sVersion) => toItem(sVersion));
+    quickpick.busy = true;
+    quickpick.show();
+
+    // sizes in the background: the list can be used meanwhile
+    const mSizes: Map<string, number> = new Map();
+    Promise.all(
+      aVersions.map(async (sVersion) => {
+        mSizes.set(sVersion, await folderSize(path.join(fsPathRuntimeBase, sVersion)));
+        const aSelected = new Set(quickpick.selectedItems.map((oItem) => oItem.version));
+        const aItems = aVersions.map((sItem) => toItem(sItem, mSizes.get(sItem)));
+        quickpick.items = aItems;
+        quickpick.selectedItems = aItems.filter((oItem) => aSelected.has(oItem.version));
+      })
+    ).finally(() => {
+      quickpick.busy = false;
+      const iTotal = [...mSizes.values()].reduce((iSum, iSize) => iSum + iSize, 0);
+      quickpick.placeholder = `Select the SAPUI5 versions to uninstall (${aVersions.length} installed, ${formatSize(iTotal)})`;
+    });
+
+    quickpick.onDidAccept(async () => {
+      const aSelected = quickpick.selectedItems.map((oItem) => oItem.version);
+      quickpick.hide();
+      if (!aSelected.length) {
+        return;
+      }
+      if (aSelected.includes(sConfigured)) {
+        const sAnswer = await window.showWarningMessage(
+          `SAPUI5 ${sConfigured} is the version in use (ui5-tools.general.ui5Version). Uninstall it anyway? It will be downloaded again when the Runtime resources are needed.`,
+          { modal: true },
+          'Uninstall'
+        );
+        if (sAnswer !== 'Uninstall') {
+          return;
+        }
+      }
+      let iFreed = 0;
+      const aUninstalled: string[] = [];
+      for (const sVersion of aSelected) {
+        try {
+          const iSize = mSizes.get(sVersion) ?? (await folderSize(path.join(fsPathRuntimeBase, sVersion)));
+          await this.uninstallUi5Runtime(sVersion, false);
+          iFreed += iSize;
+          aUninstalled.push(sVersion);
+        } catch {
+          // already reported
+        }
+      }
+      if (aUninstalled.length) {
+        const sMessage = Log.configurator(
+          `Uninstall SAPUI5 Runtime: ${aUninstalled.join(', ')} uninstalled, ${formatSize(iFreed)} freed`
+        );
+        window.showInformationMessage(sMessage);
+      }
+    });
+    quickpick.onDidHide(() => quickpick.dispose());
   },
 
-  async uninstallUi5Runtime(ui5Version: string) {
+  async uninstallUi5Runtime(ui5Version: string, bNotify = true) {
     Log.configurator(`Uninstall SAPUI5 Runtime: Selected ${ui5Version} version`);
     try {
       const fsVersionPath = Utils.getRuntimeFsPath(false, ui5Version);
@@ -610,7 +679,9 @@ export default {
       await workspace.fs.delete(fsVersionUri, { recursive: true, useTrash: false });
 
       const sMessage = Log.configurator(`Uninstall SAPUI5 Runtime: ${ui5Version} uninstalled successfully`);
-      window.showInformationMessage(sMessage);
+      if (bNotify) {
+        window.showInformationMessage(sMessage);
+      }
     } catch (oError) {
       const sMessage = Log.configurator(
         `Uninstall SAPUI5 Runtime: unable to uninstall ${ui5Version} version`,
