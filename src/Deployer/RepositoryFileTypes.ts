@@ -71,8 +71,12 @@ const TEXT_EXTENSIONS = new Set([
 function extensionOf(sPath: string): string | undefined {
   const sName = sPath.split('/').pop() ?? '';
   const iDot = sName.lastIndexOf('.');
-  // no extension, or dot files (.Ui5RepositoryIgnore...)
+  // no extension, or dot files (.library, .gitkeep...)
   return iDot > 0 ? sName.slice(iDot + 1).toLowerCase() : undefined;
+}
+
+function escapeRegExp(sText: string): string {
+  return sText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** Files without a known extension are binary when they contain a NUL byte in their first 8 KB */
@@ -81,7 +85,12 @@ function isBinaryContent(oContent: Buffer): boolean {
 }
 
 function pattern(sExtension: string): string {
-  return `^.*\\.${sExtension.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
+  return `^.*\\.${escapeRegExp(sExtension)}$`;
+}
+
+/** Files without extension (LICENSE, .library...) are declared by name, in any folder */
+function namePattern(sName: string): string {
+  return `^(.*/)?${escapeRegExp(sName)}$`;
 }
 
 function mergeLines(sExisting: string | undefined, aPatterns: string[]): string {
@@ -102,9 +111,19 @@ function mergeLines(sExisting: string | undefined, aPatterns: string[]): string 
 export function withRepositoryFileTypes(aResources: RepositoryResource[]): RepositoryResource[] {
   const oText = new Set<string>();
   const oBinary = new Set<string>();
+  const oTextNames = new Set<string>();
+  const oBinaryNames = new Set<string>();
   aResources.forEach((oResource) => {
+    const sName = oResource.path.split('/').pop() ?? '';
+    if (/^\.ui5repository/i.test(sName)) {
+      return; // configuration of the upload itself
+    }
     const sExtension = extensionOf(oResource.path);
-    if (!sExtension || oText.has(sExtension) || oBinary.has(sExtension)) {
+    if (!sExtension) {
+      (isBinaryContent(oResource.content) ? oBinaryNames : oTextNames).add(sName);
+      return;
+    }
+    if (oText.has(sExtension) || oBinary.has(sExtension)) {
       return;
     }
     if (BINARY_EXTENSIONS.has(sExtension)) {
@@ -119,11 +138,11 @@ export function withRepositoryFileTypes(aResources: RepositoryResource[]): Repos
   });
 
   const aResult = [...aResources];
-  const addTypesFile = (sFile: string, oExtensions: Set<string>) => {
-    if (!oExtensions.size) {
+  const addTypesFile = (sFile: string, oExtensions: Set<string>, oNames: Set<string>) => {
+    const aPatterns = [...[...oExtensions].sort().map(pattern), ...[...oNames].sort().map(namePattern)];
+    if (!aPatterns.length) {
       return;
     }
-    const aPatterns = [...oExtensions].sort().map(pattern);
     const iExisting = aResult.findIndex((oResource) => oResource.path === sFile);
     const sExisting = iExisting >= 0 ? aResult[iExisting].content.toString('utf8') : undefined;
     const oResource = { path: sFile, content: Buffer.from(mergeLines(sExisting, aPatterns), 'utf8') };
@@ -133,7 +152,7 @@ export function withRepositoryFileTypes(aResources: RepositoryResource[]): Repos
       aResult.push(oResource);
     }
   };
-  addTypesFile(TEXT_TYPES_FILE, oText);
-  addTypesFile(BINARY_TYPES_FILE, oBinary);
+  addTypesFile(TEXT_TYPES_FILE, oText, oTextNames);
+  addTypesFile(BINARY_TYPES_FILE, oBinary, oBinaryNames);
   return aResult;
 }
