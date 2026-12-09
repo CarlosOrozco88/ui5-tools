@@ -350,12 +350,16 @@ export default class Ui5Project {
         progress?.report({ increment: increment, message: `${folderName} Cleaning files` });
         await Clean.removeLess(this.fsPathDist);
         await Clean.removeTypeDeclarations(this.fsPathDist);
-        const aExclusions = await ODataServices.getBuildExclusions(this);
-        // assert.screenshot baselines: only for the tests
-        if (fs.existsSync(path.join(this.fsPathDist, 'test', 'screenshots'))) {
-          aExclusions.push(path.join('test', 'screenshots'));
-        }
-        await Clean.removePaths(this.fsPathDist, aExclusions);
+        const aExclusions = [
+          ...(await ODataServices.getBuildExclusions(this)),
+          ...this.getExcludedFolders().map((sFolder) => path.join(...sFolder.split('/'))),
+          // assert.screenshot baselines: only for the tests
+          path.join('test', 'screenshots'),
+        ];
+        await Clean.removePaths(
+          this.fsPathDist,
+          [...new Set(aExclusions)].filter((sRelative) => fs.existsSync(path.join(this.fsPathDist, sRelative)))
+        );
         timing('cleanFiles');
         increment = 0;
       }
@@ -407,6 +411,27 @@ export default class Ui5Project {
     } catch (error: any) {
       throw new Error(error);
     }
+  }
+
+  /**
+   * Folders of the working folder (posix, relative) left out of the build, the deploy and the preload
+   * (ui5-tools.builder.excludeFolders: test and localService by default)
+   */
+  getExcludedFolders(): string[] {
+    const aFolders = Config.builder('excludeFolders');
+    if (!Array.isArray(aFolders)) {
+      return [];
+    }
+    return aFolders
+      .filter((sFolder): sFolder is string => typeof sFolder === 'string')
+      .map((sFolder) => path.posix.normalize(sFolder.split('\\').join('/')).replace(/^\.\/|\/+$/g, ''))
+      .filter((sFolder) => sFolder && sFolder !== '.' && !sFolder.startsWith('..') && !path.posix.isAbsolute(sFolder));
+  }
+
+  /** Whether a path relative to the working folder (posix) is inside one of the excluded folders */
+  isInExcludedFolder(sRelativePath: string): boolean {
+    const sPath = sRelativePath.replace(/^\/+/, '');
+    return this.getExcludedFolders().some((sFolder) => sPath === sFolder || sPath.startsWith(sFolder + '/'));
   }
 
   /** Returns the current served fs path */

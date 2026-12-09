@@ -1,3 +1,4 @@
+import fs from 'fs';
 import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import Finder from '../../Project/Finder';
@@ -31,6 +32,12 @@ export function findTestResourcesProject(sFrameworkPath: string): Ui5Project | u
 /** First page of a debug run of the tests: an empty page of the server origin for the debugger to attach to */
 export const DEBUG_START_PATH = '/ui5-tools-debug-start';
 
+/** Test folder served for a project: the built one in production mode, unless the build leaves it out */
+export function getTestFolder(ui5Project: Ui5Project, bServeProduction = false): string {
+  const sServed = path.join(ui5Project.getServedPath(bServeProduction), 'test');
+  return bServeProduction && !fs.existsSync(sServed) ? path.join(ui5Project.fsPathWorking, 'test') : sServed;
+}
+
 export function createTestResourcesMiddleware(bServeProduction = false) {
   const mTypescript: Map<Ui5Project, ReturnType<typeof liveTranspileTypescript>> = new Map();
 
@@ -47,7 +54,7 @@ export function createTestResourcesMiddleware(bServeProduction = false) {
       next();
       return;
     }
-    const sTestFolder = path.join(ui5Project.getServedPath(bServeProduction), 'test');
+    const sTestFolder = getTestFolder(ui5Project, bServeProduction);
     let typescriptTest = mTypescript.get(ui5Project);
     if (!typescriptTest) {
       typescriptTest = liveTranspileTypescript(ui5Project, () => sTestFolder);

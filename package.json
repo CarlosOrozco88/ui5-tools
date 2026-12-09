@@ -545,9 +545,22 @@
             "**/*.view.xml",
             "**/*.properties",
             "!**/*-dbg.js",
-            "!**/*-dbg.controller.js"
+            "!**/*-dbg.controller.js",
+            "!test/**",
+            "!localService/**"
           ],
           "description": "Array with all patterns to include/exclude in Component-preload.js"
+        },
+        "ui5-tools.builder.excludeFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "test",
+            "localService"
+          ],
+          "markdownDescription": "Folders of the working folder (`webapp`, `src`...) that are not built nor deployed, nor included in the preload: tests and mock data are only for development. In production server mode they are still served from the working folder"
         },
         "ui5-tools.builder.buildLess": {
           "type": "boolean",

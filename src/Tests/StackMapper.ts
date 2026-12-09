@@ -4,7 +4,7 @@ import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 
 import Finder from '../Project/Finder';
 import Typescript from '../Project/BuildSteps/Typescript';
-import { getTestResourcesPrefix, findTestResourcesProject } from '../Server/Middlewares/TestResources';
+import { getTestResourcesPrefix, findTestResourcesProject, getTestFolder } from '../Server/Middlewares/TestResources';
 import { getFrameworkPath } from '../Server/Proxy/Resources/Middlewares';
 import Utils from '../Utils/ExtensionVscode';
 import { SourceLocation } from './Results';
@@ -30,7 +30,7 @@ export function urlPathToFile(sPathname: string, bServeProduction = false): stri
       return undefined;
     }
     const sRest = sFrameworkPath.slice(getTestResourcesPrefix(oProject).length);
-    return path.join(oProject.getServedPath(bServeProduction), 'test', ...sRest.split('/'));
+    return path.join(getTestFolder(oProject, bServeProduction), ...sRest.split('/'));
   }
   if (sFrameworkPath) {
     return undefined;
@@ -45,7 +45,9 @@ export function urlPathToFile(sPathname: string, bServeProduction = false): stri
   if (!oFound?.project) {
     return undefined;
   }
-  return path.join(oFound.project.getServedPath(bServeProduction), ...sDecoded.slice(oFound.length).split('/'));
+  const sRelative = sDecoded.slice(oFound.length);
+  const bWorking = !bServeProduction || oFound.project.isInExcludedFolder(sRelative);
+  return path.join(oFound.project.getServedPath(!bWorking), ...sRelative.split('/'));
 }
 
 /**
