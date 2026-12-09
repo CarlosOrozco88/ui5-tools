@@ -25,6 +25,7 @@ import { DeployMassive, DeployMethod, DeployOptions, Level, DeployStatus, Ui5Too
 import Ui5Project from '../Project/Ui5Project';
 import Finder from '../Project/Finder';
 import Fetch from '../Utils/Fetch';
+import { withRepositoryFileTypes } from './RepositoryFileTypes';
 
 const oLogger = Log.newLogProviderDeployer();
 
@@ -581,10 +582,13 @@ export default {
           Log.deployer(`Deploying ${aProjectResources.length} files as a zip with /UI5/ABAP_REPOSITORY_SRV`);
           progress?.report({ increment: 10 * multiplier, message: 'Deploy in process...' });
           // zip entries must be relative (the ADT deployer uses paths starting with "/")
-          const aZipResources = aProjectResources.map((oResource) => ({
-            ...oResource,
-            path: oResource.path.replace(/^\/+/, ''),
-          }));
+          // and declare the file types older systems do not know (fonts, svg...)
+          const aZipResources = withRepositoryFileTypes(
+            aProjectResources.map((oResource) => ({
+              ...oResource,
+              path: oResource.path.replace(/^\/+/, ''),
+            }))
+          );
           await ui5DeployerCoreRepository.deployUI5toNWABAP(oDeployOptions, aZipResources, oLogger);
           progress?.report({ increment: 70 * multiplier, message: 'Deployed' });
         } else {
