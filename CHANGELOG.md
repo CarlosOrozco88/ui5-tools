@@ -1,3 +1,10 @@
+## 4.1.2 (unreleased)
+
+- **Security**: the development server and the live reload only accept connections from this machine. Before, any device of the network could connect and use the OData proxy with the SAP credentials of the `.env` file. To test from other devices or in a container with published ports, enable the new setting `ui5-tools.server.allowRemoteAccess`
+- **Security**: SAP credentials are no longer sent to another server when a SAP system redirects to it (deploy checks, import, OData downloads)
+- **Fix**: the `.ui5-tools` folder and the local API for AI agents are only created in workspaces with UI5 projects
+- Dependencies updated
+
 ## 4.1.1 (09/12/2026)
 
 - **Improvement**: the options of the project folder context menu are grouped in a **UI5 Tools** submenu (build and deploy, OData, tests) instead of eight entries in the Explorer menu
