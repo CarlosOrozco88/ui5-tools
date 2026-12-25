@@ -291,6 +291,19 @@ export function upsertSection(sCurrent: string | undefined, sSection: string) {
   return `${sCurrent.replace(/\s*$/, '')}\n\n${sSection}\n`;
 }
 
+/** Claude Code settings of a file (empty if it does not exist), undefined if they are not a JSON object */
+function parseSettings(sContent: string | undefined): Record<string, any> | undefined {
+  if (!sContent?.trim()) {
+    return {};
+  }
+  try {
+    const oSettings = JSON.parse(sContent);
+    return oSettings && typeof oSettings === 'object' && !Array.isArray(oSettings) ? oSettings : undefined;
+  } catch (oError) {
+    return undefined;
+  }
+}
+
 /** Adds the Stop hook to a Claude Code settings object, keeping everything else; true if it changed */
 export function addStopHook(oSettings: any) {
   oSettings.hooks = oSettings.hooks ?? {};
@@ -346,6 +359,7 @@ const AiIntegration = {
       aKeys.add('script');
     }
     const aDone: string[] = [];
+    let bHookFailed = false;
     if (aKeys.has('script') && (await readText(path.join(sRoot, SCRIPT_PATH))) !== SCRIPT) {
       await writeText(path.join(sRoot, SCRIPT_PATH), SCRIPT);
       aDone.push(SCRIPT_PATH);
@@ -353,13 +367,13 @@ const AiIntegration = {
     if (aKeys.has('hook')) {
       const sSettings = path.join(sRoot, '.claude', 'settings.json');
       const sCurrent = await readText(sSettings);
-      let oSettings: any = {};
-      try {
-        oSettings = sCurrent ? JSON.parse(sCurrent) : {};
-      } catch (oError) {
-        window.showErrorMessage(`ui5-tools: ${sSettings} is not valid JSON, the hook was not added`);
-      }
-      if (addStopHook(oSettings)) {
+      const oSettings = parseSettings(sCurrent);
+      if (!oSettings) {
+        // never overwritten: it has the settings of the user
+        window.showErrorMessage(`ui5-tools: ${sSettings} is not a valid JSON object, the hook was not added`);
+        aKeys.delete('hook');
+        bHookFailed = true;
+      } else if (addStopHook(oSettings)) {
         await writeText(sSettings, `${JSON.stringify(oSettings, undefined, 2)}\n`);
         aDone.push('.claude/settings.json (Stop hook)');
       }
@@ -378,6 +392,9 @@ const AiIntegration = {
           aDone.push(sFile);
         }
       }
+    }
+    if (bHookFailed && !aDone.length) {
+      return;
     }
     const sMessage = aDone.length
       ? `ui5-tools: configured ${aDone.join(', ')}. Commit them so the whole team (and its AI agents) uses them.`
