@@ -64,6 +64,18 @@ function matches(sFile: string, sPattern: string) {
 
 const patternOf = (vPattern: any) => (typeof vPattern === 'string' ? vPattern : vPattern?.pattern);
 
+/** File errors with the codes of vscode.FileSystemError (FileNotFound) instead of the ones of node (ENOENT) */
+function withVscodeErrors<T extends Record<string, (...args: any[]) => Promise<any>>>(mMethods: T): T {
+  const aWrapped = Object.entries(mMethods).map(([sName, fnMethod]) => [
+    sName,
+    (...args: any[]) =>
+      fnMethod(...args).catch((oError) => {
+        throw oError.code === 'ENOENT' ? Object.assign(new Error(oError.message), { code: 'FileNotFound' }) : oError;
+      }),
+  ]);
+  return Object.fromEntries(aWrapped);
+}
+
 export const workspace = {
   workspaceFile: undefined,
   get workspaceFolders() {
@@ -89,7 +101,7 @@ export const workspace = {
       })
       .map((sPath) => Uri.file(sPath));
   },
-  fs: {
+  fs: withVscodeErrors({
     readFile: (oUri: Uri) => fs.promises.readFile(oUri.fsPath),
     async writeFile(oUri: Uri, oContent: Uint8Array) {
       // as VS Code does, missing parent folders are created
@@ -101,12 +113,13 @@ export const workspace = {
     },
     delete: (oUri: Uri, oOptions?: { recursive?: boolean }) =>
       fs.promises.rm(oUri.fsPath, { recursive: !!oOptions?.recursive }),
+    rename: (oSource: Uri, oTarget: Uri) => fs.promises.rename(oSource.fsPath, oTarget.fsPath),
     copy: (oSource: Uri, oTarget: Uri) => fs.promises.cp(oSource.fsPath, oTarget.fsPath, { recursive: true }),
     async stat(oUri: Uri) {
       const oStat = await fs.promises.stat(oUri.fsPath);
       return { type: oStat.isDirectory() ? FileType.Directory : FileType.File, size: oStat.size };
     },
-  },
+  }),
 };
 
 const statusBarItem = () => ({ text: '', show() {}, hide() {}, dispose() {} });

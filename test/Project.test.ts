@@ -57,4 +57,26 @@ describe('Projects', () => {
     );
     assert.equal(ws.read('app/webapp/Component.js'), COMPONENT);
   });
+
+  it('builds a TypeScript app: transpiled UI5 modules, without the sources in dist', async () => {
+    ws = openWorkspace({
+      'app/webapp/manifest.json': manifest('my.app'),
+      'app/webapp/Component.ts': `import UIComponent from "sap/ui/core/UIComponent";
+/** @namespace my.app */
+export default class Component extends UIComponent {
+  public init(): void {
+    super.init();
+  }
+}
+`,
+      'app/webapp/types.d.ts': 'declare const x: number;',
+    });
+    mock.settings['ui5-tools.ui5Version'] = '1.71.82';
+    const [oProject] = await Finder.getAllUI5ProjectsArray(true);
+    await oProject.build();
+    assert.match(ws.read('app/dist/Component-dbg.js'), /sap\.ui\.define\(\["sap\/ui\/core\/UIComponent"\]/);
+    assert.match(ws.read('app/dist/Component-dbg.js'), /UIComponent\.extend\("my\.app\.Component"/);
+    assert.match(ws.read('app/dist/Component-preload.js'), /sap\.ui\.predefine\("my\/app\/Component"/);
+    assert.ok(!ws.exists('app/dist/Component.ts') && !ws.exists('app/dist/types.d.ts'));
+  });
 });
