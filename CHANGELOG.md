@@ -1,4 +1,4 @@
-## 4.1.2 (unreleased)
+## 4.1.2 (25/12/2026)
 
 - **Security**: the development server and the live reload only accept connections from this machine. Before, any device of the network could connect and use the OData proxy with the SAP credentials of the `.env` file. To test from other devices or in a container with published ports, enable the new setting `ui5-tools.server.allowRemoteAccess`
 - **Security**: SAP credentials are no longer sent to another server when a SAP system redirects to it (deploy checks, import, OData downloads)
