@@ -787,7 +787,8 @@
     "webpack": "webpack --mode development",
     "webpack-dev": "webpack --mode development --watch",
     "webpack-prod": "webpack --mode production",
-    "lint": "eslint src",
+    "lint": "eslint src test",
+    "test": "node --require ./test/support/register.js --test \"test/*.test.ts\"",
     "vsce:package": "vsce package --no-dependencies",
     "vsce:publish": "vsce publish --no-dependencies",
     "watch": "tsc -watch -p ./"

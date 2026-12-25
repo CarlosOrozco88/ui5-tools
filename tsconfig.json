@@ -11,5 +11,5 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "exclude": ["node_modules", ".vscode-test", "webpack.config.js", "runtime"]
+  "exclude": ["node_modules", ".vscode-test", "webpack.config.js", "runtime", "test"]
 }

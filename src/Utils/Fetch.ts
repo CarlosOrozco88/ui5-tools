@@ -43,7 +43,7 @@ function patchGlobalAgent() {
  * Whether a redirect can receive the credentials of the original request: same origin, or the same host moving from
  * http to https (SAP systems use another port for https)
  */
-function isTrustedRedirect(oFrom: URL, oTo: URL) {
+export function isTrustedRedirect(oFrom: URL, oTo: URL) {
   return (
     oFrom.origin === oTo.origin ||
     (oFrom.hostname === oTo.hostname && oFrom.protocol === 'http:' && oTo.protocol === 'https:')

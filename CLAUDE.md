@@ -7,12 +7,15 @@ VS Code extension (public, Marketplace and Open VSX) to develop SAPUI5/OpenUI5 p
 Use pnpm (version in `packageManager`), never npm or yarn: the only lockfile is `pnpm-lock.yaml`.
 
 - `pnpm exec tsc --noEmit -p .`: type-check
+- `pnpm test`: tests of the extension (`UI5_TOOLS_TEST_LOG=1` also shows its log); `pnpm exec tsc --noEmit -p test` type-checks them
 - `pnpm lint`: ESLint + Prettier (`pnpm lint --fix` to format)
 - `pnpm webpack-prod`: production bundle in `out/`
 - `pnpm generate`: updates `static/scripts/sandbox.json` from the network; also part of `vscode:prepublish`
 - `pnpm exec vsce ls --no-dependencies`: files that would be packaged. New root files must be excluded in `.vscodeignore`
 
-The repository has no automated tests of its own: **`src/Tests` is the UI5 testing feature for users**, not tests of the extension. Before finishing a change, run type-check, lint and webpack, and say what was not tested in a real VS Code (F5, "Run Extension").
+The tests of the extension are in `test/` (`node:test`): **`src/Tests` is the UI5 testing feature for users**, not tests of the extension. They run without VS Code: `test/support/vscode.ts` replaces the `vscode` module (real files, defaults of `package.json`) and `openWorkspace` creates a temporary workspace. Add or update tests with every fix or feature that can run there.
+
+Before finishing a change, run type-check, lint, tests and webpack, and say what was not tested in a real VS Code (F5, "Run Extension").
 
 ## Architecture
 

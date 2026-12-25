@@ -21,5 +21,6 @@ runtime
 .ui5-tools
 .claude
 CLAUDE.md
+test
 pnpm-lock.yaml
 pnpm-workspace.yaml
