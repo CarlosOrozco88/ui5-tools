@@ -39,6 +39,17 @@ function patchGlobalAgent() {
   };
 }
 
+/**
+ * Whether a redirect can receive the credentials of the original request: same origin, or the same host moving from
+ * http to https (SAP systems use another port for https)
+ */
+function isTrustedRedirect(oFrom: URL, oTo: URL) {
+  return (
+    oFrom.origin === oTo.origin ||
+    (oFrom.hostname === oTo.hostname && oFrom.protocol === 'http:' && oTo.protocol === 'https:')
+  );
+}
+
 const Fetch = {
   async fetch(url: string, options: RequestInit = {}) {
     const mergedOptions = {
@@ -87,14 +98,16 @@ const Fetch = {
 
   /**
    * GET with basic authentication using the node http(s) modules, so the request goes through the same VS Code
-   * proxy/certificate support as the deployers (and the hosts allowed with allowInsecureHost). Follows redirects.
+   * proxy/certificate support as the deployers (and the hosts allowed with allowInsecureHost).
+   * Follows the redirects of the same system only: a redirect to another server is returned as is (3xx status and its
+   * target in `redirect`), so the credentials are never sent there and its 401 is not taken as a wrong password.
    */
   request(
     url: string,
     auth: BasicAuth = {},
     timeout = 30000,
     redirects = 5
-  ): Promise<{ status: number; body: Buffer }> {
+  ): Promise<{ status: number; body: Buffer; redirect?: string }> {
     return new Promise((resolve, reject) => {
       const oUrl = new URL(url);
       const oModule = oUrl.protocol === 'https:' ? https : http;
@@ -108,17 +121,24 @@ const Fetch = {
         },
         (res) => {
           const iStatus = res.statusCode ?? 0;
-          if ([301, 302, 303, 307, 308].includes(iStatus) && res.headers.location && redirects > 0) {
-            res.resume();
-            Fetch.request(new URL(res.headers.location, oUrl).toString(), auth, timeout, redirects - 1).then(
-              resolve,
-              reject
-            );
-            return;
+          let redirect: string | undefined;
+          if ([301, 302, 303, 307, 308].includes(iStatus) && res.headers.location) {
+            const oTarget = URL.canParse(res.headers.location, oUrl.href)
+              ? new URL(res.headers.location, oUrl)
+              : undefined;
+            if (oTarget && isTrustedRedirect(oUrl, oTarget)) {
+              if (redirects > 0) {
+                res.resume();
+                Fetch.request(oTarget.toString(), auth, timeout, redirects - 1).then(resolve, reject);
+                return;
+              }
+            } else {
+              redirect = oTarget?.origin;
+            }
           }
           const aChunks: Buffer[] = [];
           res.on('data', (chunk: Buffer) => aChunks.push(chunk));
-          res.on('end', () => resolve({ status: iStatus, body: Buffer.concat(aChunks) }));
+          res.on('end', () => resolve({ status: iStatus, body: Buffer.concat(aChunks), redirect }));
           res.on('error', reject);
         }
       );
@@ -135,7 +155,10 @@ const Fetch = {
 
   /** File content (binary safe) of a SAP system resource */
   async getFile(url: string, auth: BasicAuth): Promise<Buffer> {
-    const { status, body } = await Fetch.request(url, auth);
+    const { status, body, redirect } = await Fetch.request(url, auth);
+    if (redirect) {
+      throw new Error(`${status}: redirected to another server (${redirect}), credentials not sent to it`);
+    }
     if (status < 200 || status >= 300) {
       throw new Error(`${status}`);
     }
