@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm exec tsc --noEmit -p .)",
+      "Bash(pnpm exec tsc --noEmit -p test)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm test)",
+      "Bash(pnpm webpack-prod)",
+      "Bash(pnpm audit)",
+      "Bash(pnpm outdated)",
+      "Bash(pnpm exec vsce ls --no-dependencies)"
+    ],
+    "deny": ["Read(**/.env)"]
+  }
+}

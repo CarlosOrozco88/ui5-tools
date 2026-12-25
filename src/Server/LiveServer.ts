@@ -36,7 +36,7 @@ export default {
   async createServer(oConfigParams: ServerOptions): Promise<void> {
     return new Promise((resolve, reject) => {
       try {
-        const { portLiveReload } = oConfigParams;
+        const { portLiveReload, listenHost } = oConfigParams;
         const protocol = Config.server('protocol');
 
         if (protocol === 'http') {
@@ -50,7 +50,7 @@ export default {
           }
           liveServer = https.createServer(certData, this.serveLiveReloadScript);
         }
-        liveServer.listen(portLiveReload);
+        liveServer.listen({ port: portLiveReload, host: listenHost });
 
         liveServerWS = new WebSocketServer({
           server: liveServer,

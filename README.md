@@ -215,6 +215,7 @@ Run the command again after updating the extension to refresh them. The script u
 
 - `ui5-tools.server.name`: Server name | default: `UI5 Server`
 - `ui5-tools.server.host`: Server host | default: `localhost`
+- `ui5-tools.server.allowRemoteAccess`: Accept connections from other devices of the network (e.g. to test on a phone, or in a container with published ports). They can also use the OData proxy with the SAP credentials of your `.env` file. Disabled: only this machine | default: `false`
 - `ui5-tools.server.port`: Set custom port of UI5 Server | default: `3000`
 - `ui5-tools.server.startOnLaunch`: Start server at launch vscode | default: `false`
 - `ui5-tools.server.openBrowser`: Open browser at server launch | default: `true`

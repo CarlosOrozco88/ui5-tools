@@ -5,6 +5,7 @@ import Finder from '../Project/Finder';
 import Ui5Project from '../Project/Ui5Project';
 import Less from '../Project/BuildSteps/Less';
 import ODataServices from '../OData/ODataServices';
+import LocalApi from '../Tests/LocalApi';
 import TestExplorer from '../Tests/TestExplorer';
 import { invalidateCacheBuster } from '../Server/Middlewares/Cachebuster';
 import LiveServer from '../Server/LiveServer';
@@ -193,6 +194,7 @@ export default {
     if (ui5Project) {
       await Projects.serveProject(ui5Project);
       await StatusBar.checkVisibility(false);
+      LocalApi.startIfNeeded();
 
       Menu.setContexts();
       LiveServer.refresh(sManifestPath);

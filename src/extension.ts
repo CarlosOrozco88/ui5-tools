@@ -55,6 +55,7 @@ async function refreshProjects() {
   await Server.stop();
   await Finder.getAllUI5Projects(true);
   await StatusBar.checkVisibility(false);
+  LocalApi.startIfNeeded();
   if (isServerStarted) {
     await Server.start({ restarting: true });
   }
@@ -184,7 +185,7 @@ export async function activate(context: ExtensionContext): Promise<void> {
   await TestRunner.initStatusBar(subscriptions);
   TestExplorer.init(subscriptions);
   // local API for AI agents and scripts (.ui5-tools/api.json)
-  LocalApi.start().catch((oError) => Log.general(`Tests: local API not started: ${oError.message}`, Level.ERROR));
+  LocalApi.startIfNeeded();
 
   Watcher.start();
 

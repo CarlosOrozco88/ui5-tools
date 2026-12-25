@@ -21,6 +21,7 @@ import TestRunner from './TestRunner';
 
 let server: http.Server | undefined;
 let token = '';
+let pStart: Promise<void> | undefined;
 
 function apiFile() {
   return path.join(getResultsFolder(), 'api.json');
@@ -156,6 +157,21 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
 }
 
 const LocalApi = {
+  /** Starts the API once, only in workspaces with ui5 projects (.ui5-tools is not created anywhere else) */
+  async startIfNeeded() {
+    if (server || pStart || !Finder.ui5Projects.size) {
+      return pStart;
+    }
+    pStart = LocalApi.start()
+      .catch((oError) => {
+        Log.general(`Tests: local API not started: ${oError.message}`, Level.ERROR);
+      })
+      .finally(() => {
+        pStart = undefined;
+      });
+    return pStart;
+  },
+
   async start() {
     await LocalApi.stop();
     const sRoot = Utils.getWorkspaceRootPath();

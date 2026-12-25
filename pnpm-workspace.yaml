@@ -6,4 +6,4 @@ minimumReleaseAgeExclude:
   - '@types/ws@8.18.2'
 
 overrides:
-  axios: ^1.7.0
+  axios: ^1.22.0

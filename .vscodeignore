@@ -16,3 +16,11 @@ runtime
 
 .DS_Store
 *.vsix
+
+# local files (api.json has the token of the local API) and development only files
+.ui5-tools
+.claude
+CLAUDE.md
+test
+pnpm-lock.yaml
+pnpm-workspace.yaml
