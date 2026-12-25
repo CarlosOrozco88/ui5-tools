@@ -9,7 +9,10 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
   deploy-eclipse:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +29,7 @@ jobs:
           pat: ${{ secrets.OPEN_VSX_TOKEN }}
           dependencies: false
   deploy-vscode:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

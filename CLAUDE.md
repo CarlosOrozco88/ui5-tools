@@ -48,4 +48,4 @@ Versions are exact. Do not upgrade without checking the reason:
 
 - Commits: `type(scope): description` in English
 - User-visible changes go in `CHANGELOG.md`; new settings also in `README.md`
-- Release: version in `package.json`, date in `CHANGELOG.md`, merge to `main`. Publishing a GitHub release runs `.github/workflows/publish.yml`, which publishes to both marketplaces: only when the user asks
+- Release: version in `package.json`, date in `CHANGELOG.md`, merge to `main`. Publishing a GitHub release runs `.github/workflows/publish.yml`, which runs the CI checks (`ci.yml`, also on every push) and publishes to both marketplaces: only when the user asks
