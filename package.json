@@ -400,6 +400,11 @@
           "default": "localhost",
           "description": "Server host"
         },
+        "ui5-tools.server.allowRemoteAccess": {
+          "type": "boolean",
+          "default": false,
+          "description": "Accept connections from other devices of the network (e.g. to test on a phone, or in a container with published ports). They can also use the OData proxy with the SAP credentials of your .env file. Disabled: only this machine"
+        },
         "ui5-tools.server.port": {
           "type": "number",
           "default": 3000,

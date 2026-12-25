@@ -15,6 +15,8 @@ export interface ServerOptions {
   protocol: Protocols;
   port: number;
   portLiveReload: number;
+  /** address the servers listen on; undefined: every network interface */
+  listenHost?: string;
   timeout: number;
   baseDir: string;
   ui5ToolsPath: string;

@@ -90,6 +90,8 @@ const Server = {
           protocol: Protocols[protocol],
           port: await findFreePort(Number(Config.server('port'))),
           portLiveReload: await findFreePort(35729),
+          // the proxies add the SAP credentials of the .env file: only this machine can connect by default
+          listenHost: Config.server('allowRemoteAccess') ? undefined : '127.0.0.1',
           timeout: Number(Config.server('timeout')),
           baseDir: Utils.getWorkspaceRootPath(),
           ui5ToolsPath: Utils.getExtensionFsPath(),
@@ -129,11 +131,17 @@ const Server = {
           server = http.createServer(serverApp);
         }
 
-        server.listen(oConfigParams.port, () => {
+        server.listen({ port: oConfigParams.port, host: oConfigParams.listenHost }, () => {
           status = ServerStatus.STARTED;
           StatusBar.stopText(newConfigParams.port);
 
           Log.server('Started!');
+          if (!newConfigParams.listenHost) {
+            Log.server(
+              'ui5-tools.server.allowRemoteAccess is enabled: any device of the network can use this server, including the OData proxy with your SAP credentials',
+              Level.WARNING
+            );
+          }
           if (!newConfigParams.bServeProduction) {
             TsInterfaceGenerator.start();
             Server.compileLess(newConfigParams.ui5Projects);
