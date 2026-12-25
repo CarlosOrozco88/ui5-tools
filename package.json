@@ -815,7 +815,7 @@
     "ts-loader": "9.6.2",
     "ts-node": "10.9.2",
     "typescript": "6.0.3",
-    "webpack": "5.114.4",
+    "webpack": "5.114.3",
     "webpack-cli": "7.3.3"
   },
   "dependencies": {
@@ -838,7 +838,7 @@
     "less-openui5": "0.12.0",
     "livereload-js": "4.0.3",
     "marked": "18.4.4",
-    "minimatch": "11.0.23",
+    "minimatch": "11.0.22",
     "node-html-parser": "9.0.23",
     "pixelmatch": "8.0.0",
     "pngjs": "7.0.0",

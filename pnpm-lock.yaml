@@ -227,8 +227,8 @@ importers:
         specifier: 18.4.4
         version: 18.4.4
       minimatch:
-        specifier: 11.0.23
-        version: 11.0.23
+        specifier: 11.0.22
+        version: 11.0.22
       node-html-parser:
         specifier: 9.0.23
         version: 9.0.23
@@ -310,7 +310,7 @@ importers:
         version: 5.51.4
       ts-loader:
         specifier: 9.6.2
-        version: 9.6.2(loader-utils@2.0.4)(typescript@6.0.3)(webpack@5.114.4)
+        version: 9.6.2(loader-utils@2.0.4)(typescript@6.0.3)(webpack@5.114.3)
       ts-node:
         specifier: 10.9.2
         version: 10.9.2(@types/node@22.20.7)(typescript@6.0.3)
@@ -318,11 +318,11 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
       webpack:
-        specifier: 5.114.4
-        version: 5.114.4(webpack-cli@7.3.3)
+        specifier: 5.114.3
+        version: 5.114.3(webpack-cli@7.3.3)
       webpack-cli:
         specifier: 7.3.3
-        version: 7.3.3(json5@2.2.3)(webpack@5.114.4)
+        version: 7.3.3(json5@2.2.3)(webpack@5.114.3)
 
 packages:
 
@@ -585,8 +585,8 @@ packages:
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
-  '@isaacs/nonrecursive-glob-match@1.1.11':
-    resolution: {integrity: sha512-sOusAQgGncjOTVw+B4F9fZOiyW4Azu+iMCg7zGOSCCUE6G3NgYL7FITkl2vb1sKbSTbZq+7vbd9OYqcGi4ls2g==}
+  '@isaacs/nonrecursive-glob-match@1.1.10':
+    resolution: {integrity: sha512-pQMvZGBgtTvvolXXMI9LP5wlvBWgSXYV9tsjn46E7oh6+LSm+xKCLwBEGblk6XUlyjcbKd1m4khoIwaiMCXs+w==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -2096,8 +2096,8 @@ packages:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
-  minimatch@11.0.23:
-    resolution: {integrity: sha512-WHiydKyU5ZyO/Oyu3Cvgzx/P6Gxh8B7Gef9f+AprkOKVyFkCFuxPxvf1zCG1RUiQ1XkKINqazRCtpQSWgAm4Hw==}
+  minimatch@11.0.22:
+    resolution: {integrity: sha512-1/hfIjxy9W/DwrhEJSixQiEok82IMlLFK8Wsov3AkQrDz4nYD2jkRhSApxw0enJAodDGUf6Z14aS0IFj5f9SxA==}
     engines: {node: 20 || >=22}
 
   minimatch@11.0.9:
@@ -2708,8 +2708,8 @@ packages:
     resolution: {integrity: sha512-OjcooOB+EABwfODAWGMN+SU8RLET9q1maeasrRq1gHprkMwRV0N6xwEOrZsHyZPuNFBaY6StBn9TZUIOgXPHig==}
     engines: {node: '>=10.13.0'}
 
-  webpack@5.114.4:
-    resolution: {integrity: sha512-GxrIRtYblZdYnP29h0N/WMG10+2E4vqrsEJV60VPKFitXF4xfUlFF4I9KZviOe1YzNHrIME4Q2N8tIfcCAWw4g==}
+  webpack@5.114.3:
+    resolution: {integrity: sha512-ydyrUjY9m0h30gKmcOnVf92RpOWejh+e+t81HrPlTIKgRNsh3pxr2HKTaq0aNQkVjakHYpLxL2KwvH27V2fNhQ==}
     engines: {node: '>=10.13.0'}
     hasBin: true
     peerDependencies:
@@ -3175,7 +3175,7 @@ snapshots:
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
-  '@isaacs/nonrecursive-glob-match@1.1.11': {}
+  '@isaacs/nonrecursive-glob-match@1.1.10': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -3546,7 +3546,7 @@ snapshots:
       globby: 16.2.4
       graceful-fs: 4.2.12
       micromatch: 4.0.8
-      minimatch: 11.0.23
+      minimatch: 11.0.22
       pretty-hrtime: 1.0.3
       random-int: 3.1.0
 
@@ -4783,9 +4783,9 @@ snapshots:
     dependencies:
       brace-expansion: 5.1.0
 
-  minimatch@11.0.23:
+  minimatch@11.0.22:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.11
+      '@isaacs/nonrecursive-glob-match': 1.1.10
       brace-expansion: 5.1.6
 
   minimatch@11.0.9:
@@ -4793,12 +4793,12 @@ snapshots:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.1.0
 
-  minimizer-webpack-plugin@5.16.2(webpack@5.114.4):
+  minimizer-webpack-plugin@5.16.2(webpack@5.114.3):
     dependencies:
       jest-worker: 27.5.1
-      schema-utils: 4.8.5(webpack@5.114.4)
+      schema-utils: 4.8.5(webpack@5.114.3)
       terser: 5.51.4
-      webpack: 5.114.4(webpack-cli@7.3.3)
+      webpack: 5.114.3(webpack-cli@7.3.3)
 
   mkdirp@1.0.4: {}
 
@@ -5025,23 +5025,23 @@ snapshots:
 
   sax@1.6.1: {}
 
-  schema-utils@4.8.5(webpack@5.114.4):
+  schema-utils@4.8.5(webpack@5.114.3):
     dependencies:
       '@types/json-schema': 7.0.15
       ajv: 8.20.0
       ajv-formats: 3.0.1
       ajv-keywords: 5.1.0(ajv@8.20.0)
     optionalDependencies:
-      webpack: 5.114.4(webpack-cli@7.3.3)
+      webpack: 5.114.3(webpack-cli@7.3.3)
 
-  schema-utils@4.8.7(webpack@5.114.4):
+  schema-utils@4.8.7(webpack@5.114.3):
     dependencies:
       '@types/json-schema': 7.0.15
       ajv: 8.20.0
       ajv-formats: 3.0.1
       ajv-keywords: 5.1.0(ajv@8.20.0)
     optionalDependencies:
-      webpack: 5.114.4(webpack-cli@7.3.3)
+      webpack: 5.114.3(webpack-cli@7.3.3)
 
   semver@6.3.2: {}
 
@@ -5205,13 +5205,13 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  ts-loader@9.6.2(loader-utils@2.0.4)(typescript@6.0.3)(webpack@5.114.4):
+  ts-loader@9.6.2(loader-utils@2.0.4)(typescript@6.0.3)(webpack@5.114.3):
     dependencies:
       chalk: 4.1.2
       picomatch: 4.0.7
       source-map: 0.7.6
       typescript: 6.0.3
-      webpack: 5.114.4(webpack-cli@7.3.3)
+      webpack: 5.114.3(webpack-cli@7.3.3)
     optionalDependencies:
       loader-utils: 2.0.4
 
@@ -5310,14 +5310,14 @@ snapshots:
     dependencies:
       graceful-fs: 4.2.12
 
-  webpack-cli@7.3.3(json5@2.2.3)(webpack@5.114.4):
+  webpack-cli@7.3.3(json5@2.2.3)(webpack@5.114.3):
     dependencies:
       '@discoveryjs/json-ext': 1.1.0
       commander: 14.0.3
       envinfo: 7.21.0
       interpret: 3.1.1
       rechoir: 1.0.0
-      webpack: 5.114.4(webpack-cli@7.3.3)
+      webpack: 5.114.3(webpack-cli@7.3.3)
       webpack-merge: 6.0.1
     optionalDependencies:
       json5: 2.2.3
@@ -5330,7 +5330,7 @@ snapshots:
 
   webpack-sources@3.8.1: {}
 
-  webpack@5.114.4(webpack-cli@7.3.3):
+  webpack@5.114.3(webpack-cli@7.3.3):
     dependencies:
       '@types/estree': 1.0.11
       '@types/json-schema': 7.0.15
@@ -5343,13 +5343,13 @@ snapshots:
       events: 3.3.0
       graceful-fs: 4.2.12
       mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.16.2(webpack@5.114.4)
-      schema-utils: 4.8.7(webpack@5.114.4)
+      minimizer-webpack-plugin: 5.16.2(webpack@5.114.3)
+      schema-utils: 4.8.7(webpack@5.114.3)
       tapable: 2.3.6
       watchpack: 2.6.4
       webpack-sources: 3.8.1
     optionalDependencies:
-      webpack-cli: 7.3.3(json5@2.2.3)(webpack@5.114.4)
+      webpack-cli: 7.3.3(json5@2.2.3)(webpack@5.114.3)
     transitivePeerDependencies:
       - '@minify-html/node'
       - '@napi-rs/image'

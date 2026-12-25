@@ -4,9 +4,6 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - '@types/ws@8.18.2'
-  - '@isaacs/nonrecursive-glob-match@1.1.11'
-  - minimatch@11.0.23
-  - webpack@5.114.4
 
 overrides:
   axios: ^1.22.0
